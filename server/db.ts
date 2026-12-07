@@ -1,27 +1,44 @@
-import Database from 'better-sqlite3';
+import 'dotenv/config';
+import { Pool } from 'pg';
 import bcrypt from 'bcryptjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { PROJECTS, SITE_META } from '../src/data/portfolio';
 
-const DATA_DIR = path.resolve(process.cwd(), 'server', 'data');
-const UPLOADS_DIR = path.resolve(process.cwd(), 'server', 'uploads');
-fs.mkdirSync(DATA_DIR, { recursive: true });
+const DATABASE_URL = process.env.DATABASE_URL;
+if (!DATABASE_URL) {
+  console.warn(
+    '[Neon DB] DATABASE_URL is not set. Add it to .env or environment variables to connect to Neon PostgreSQL.'
+  );
+}
+
+export const pool = new Pool({
+  connectionString: DATABASE_URL,
+  ssl: DATABASE_URL && !DATABASE_URL.includes('localhost')
+    ? { rejectUnauthorized: false }
+    : undefined,
+});
+
+const UPLOADS_DIR = process.env.VERCEL
+  ? '/tmp/uploads'
+  : path.resolve(process.cwd(), 'server', 'uploads');
 fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 
-const DB_PATH = path.join(DATA_DIR, 'portfolio.db');
-export const db = new Database(DB_PATH);
-db.pragma('journal_mode = WAL');
+export async function initDatabase() {
+  if (!DATABASE_URL) {
+    throw new Error(
+      'Missing DATABASE_URL environment variable. Please set your Neon PostgreSQL connection string in .env'
+    );
+  }
 
-export function initDatabase() {
-  db.exec(`
+  await pool.query(`
     CREATE TABLE IF NOT EXISTS users (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      id SERIAL PRIMARY KEY,
       email TEXT UNIQUE NOT NULL,
       password_hash TEXT NOT NULL,
       name TEXT NOT NULL,
       role TEXT NOT NULL DEFAULT 'admin',
-      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
     CREATE TABLE IF NOT EXISTS site_settings (
@@ -30,7 +47,7 @@ export function initDatabase() {
     );
 
     CREATE TABLE IF NOT EXISTS projects (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      id SERIAL PRIMARY KEY,
       slug TEXT UNIQUE NOT NULL,
       title TEXT NOT NULL,
       client TEXT NOT NULL DEFAULT '',
@@ -41,7 +58,7 @@ export function initDatabase() {
       scope TEXT NOT NULL DEFAULT '',
       accent_color TEXT NOT NULL DEFAULT '#111110',
       status TEXT NOT NULL DEFAULT 'published',
-      featured INTEGER NOT NULL DEFAULT 0,
+      featured BOOLEAN NOT NULL DEFAULT FALSE,
       display_order INTEGER NOT NULL DEFAULT 0,
       short_descriptor TEXT NOT NULL DEFAULT '',
       cover_image TEXT NOT NULL DEFAULT '',
@@ -52,11 +69,11 @@ export function initDatabase() {
       concept TEXT NOT NULL DEFAULT '',
       identity_system TEXT NOT NULL DEFAULT '{}',
       gallery TEXT NOT NULL DEFAULT '[]',
-      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
     CREATE TABLE IF NOT EXISTS logos (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      id SERIAL PRIMARY KEY,
       slug TEXT UNIQUE NOT NULL,
       brand_name TEXT NOT NULL,
       image_url TEXT NOT NULL,
@@ -67,15 +84,15 @@ export function initDatabase() {
       description TEXT NOT NULL DEFAULT '',
       related_project_slug TEXT NOT NULL DEFAULT '',
       background_pref TEXT NOT NULL DEFAULT 'dark',
-      featured INTEGER NOT NULL DEFAULT 0,
+      featured BOOLEAN NOT NULL DEFAULT FALSE,
       display_order INTEGER NOT NULL DEFAULT 0,
       status TEXT NOT NULL DEFAULT 'published',
       variations TEXT NOT NULL DEFAULT '[]',
-      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
     CREATE TABLE IF NOT EXISTS media (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      id SERIAL PRIMARY KEY,
       filename TEXT NOT NULL,
       original_name TEXT NOT NULL,
       url TEXT NOT NULL,
@@ -84,31 +101,32 @@ export function initDatabase() {
       project_slug TEXT NOT NULL DEFAULT '',
       alt_text TEXT NOT NULL DEFAULT '',
       description TEXT NOT NULL DEFAULT '',
-      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
     CREATE TABLE IF NOT EXISTS activity_log (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      id SERIAL PRIMARY KEY,
       action TEXT NOT NULL,
       entity_type TEXT NOT NULL,
       entity_title TEXT NOT NULL,
-      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
   `);
 
-  // Seed admin user if none exists
-  const userCount = db.prepare('SELECT COUNT(*) as c FROM users').get() as { c: number };
-  if (userCount.c === 0) {
+  // Seed admin user if empty
+  const userRes = await pool.query('SELECT COUNT(*)::int AS c FROM users');
+  if (userRes.rows[0].c === 0) {
     const defaultPass = process.env.ADMIN_PASSWORD || 'lemmi-admin-2026';
     const hash = bcrypt.hashSync(defaultPass, 10);
-    db.prepare(
-      'INSERT INTO users (email, password_hash, name, role) VALUES (?, ?, ?, ?)'
-    ).run('lemmitade20@gmail.com', hash, 'Lemmi Tadesse', 'admin');
+    await pool.query(
+      'INSERT INTO users (email, password_hash, name, role) VALUES ($1, $2, $3, $4)',
+      ['lemmitade20@gmail.com', hash, 'Lemmi Tadesse', 'admin']
+    );
   }
 
   // Seed settings if empty
-  const settingsCount = db.prepare('SELECT COUNT(*) as c FROM site_settings').get() as { c: number };
-  if (settingsCount.c === 0) {
+  const settingsRes = await pool.query('SELECT COUNT(*)::int AS c FROM site_settings');
+  if (settingsRes.rows[0].c === 0) {
     const defaultSettings = {
       brand: SITE_META.brand,
       name: SITE_META.name,
@@ -137,29 +155,46 @@ export function initDatabase() {
       seoDescription:
         'Personal brand design portfolio of Lemmi Tadesse: brand identity systems, packaging, editorial print, art direction, and campaign design.',
     };
-    const stmt = db.prepare('INSERT INTO site_settings (key, value) VALUES (?, ?)');
     for (const [k, v] of Object.entries(defaultSettings)) {
-      stmt.run(k, JSON.stringify(v));
+      await pool.query(
+        'INSERT INTO site_settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING',
+        [k, JSON.stringify(v)]
+      );
     }
   }
 
-  // Seed projects if empty
-  const projCount = db.prepare('SELECT COUNT(*) as c FROM projects').get() as { c: number };
-  if (projCount.c === 0) {
-    const insertProj = db.prepare(`
-      INSERT INTO projects (
-        slug, title, client, category, discipline_tags, year, role, scope,
-        accent_color, status, featured, display_order, short_descriptor,
-        cover_image, cover_alt, background, challenge, strategy, concept,
-        identity_system, gallery
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `);
+  // Seed projects if empty (including any mockups in public/images/projects/<slug>/mockups)
+  const projRes = await pool.query('SELECT COUNT(*)::int AS c FROM projects');
+  if (projRes.rows[0].c === 0) {
+    const coverOverrides: Record<string, string> = {
+      'bekur-general-trading': '/images/projects/bekur-general-trading/mockups/mockup_01.jpg',
+      'enku-coffee': '/images/projects/enku-coffee/mockups/mockup_01.jpg',
+      giftycof: '/images/projects/giftycof/mockups/mockup_02.jpg',
+    };
 
-    PROJECTS.forEach((p, idx) => {
-      const galleryItems = [
-        ...(p.applications || []),
-        ...(p.closingGallery || []),
-      ]
+    for (let idx = 0; idx < PROJECTS.length; idx++) {
+      const p = PROJECTS[idx];
+      const mockupDir = path.resolve(
+        process.cwd(),
+        'public',
+        'images',
+        'projects',
+        p.slug,
+        'mockups'
+      );
+      const mockupFiles = fs.existsSync(mockupDir)
+        ? fs.readdirSync(mockupDir).sort()
+        : [];
+
+      const mockupItems = mockupFiles.map((f, i) => ({
+        url: `/images/projects/${p.slug}/mockups/${f}`,
+        alt: `${p.title} mockup ${i + 1}`,
+        slotTitle: `Brand Mockup ${String(i + 1).padStart(2, '0')}`,
+        aspect: '4x3',
+        isMockup: true,
+      }));
+
+      const baseGallery = [...(p.applications || []), ...(p.closingGallery || [])]
         .filter((m) => m.src)
         .map((m) => ({
           url: m.src!,
@@ -170,35 +205,46 @@ export function initDatabase() {
           isMockup: Boolean(m.isMockup),
         }));
 
-      insertProj.run(
-        p.slug,
-        p.title,
-        p.client || p.title,
-        p.category,
-        JSON.stringify(p.disciplineTags || []),
-        p.year || '',
-        p.role || 'Brand Designer',
-        p.scope || '',
-        p.accentColor,
-        p.isDraft ? 'draft' : 'published',
-        p.featured ? 1 : 0,
-        idx + 1,
-        p.shortDescriptor,
-        p.coverMedia?.src || '',
-        p.coverMedia?.alt || p.title,
-        p.background || '',
-        p.challenge,
-        p.strategy || '',
-        p.concept,
-        JSON.stringify(p.identitySystem || {}),
-        JSON.stringify(galleryItems)
+      const galleryItems = [...mockupItems, ...baseGallery];
+      const coverImg = coverOverrides[p.slug] || p.coverMedia?.src || '';
+
+      await pool.query(
+        `INSERT INTO projects (
+          slug, title, client, category, discipline_tags, year, role, scope,
+          accent_color, status, featured, display_order, short_descriptor,
+          cover_image, cover_alt, background, challenge, strategy, concept,
+          identity_system, gallery
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)`,
+        [
+          p.slug,
+          p.title,
+          p.client || p.title,
+          p.category,
+          JSON.stringify(p.disciplineTags || []),
+          p.year || '',
+          p.role || 'Brand Designer',
+          p.scope || '',
+          p.accentColor,
+          p.isDraft ? 'draft' : 'published',
+          Boolean(p.featured),
+          idx + 1,
+          p.shortDescriptor,
+          coverImg,
+          p.coverMedia?.alt || p.title,
+          p.background || '',
+          p.challenge,
+          p.strategy || '',
+          p.concept,
+          JSON.stringify(p.identitySystem || {}),
+          JSON.stringify(galleryItems),
+        ]
       );
-    });
+    }
   }
 
   // Seed Logofolio if empty
-  const logoCount = db.prepare('SELECT COUNT(*) as c FROM logos').get() as { c: number };
-  if (logoCount.c === 0) {
+  const logoRes = await pool.query('SELECT COUNT(*)::int AS c FROM logos');
+  if (logoRes.rows[0].c === 0) {
     const SEED_LOGOS = [
       {
         slug: 'bekur-general-trading',
@@ -211,7 +257,7 @@ export function initDatabase() {
         description: 'Geometric "B" monogram balancing architectural strength and modern clarity.',
         related_project_slug: 'bekur-general-trading',
         background_pref: 'dark',
-        featured: 1,
+        featured: true,
       },
       {
         slug: 'enku-coffee',
@@ -224,7 +270,7 @@ export function initDatabase() {
         description: 'Organic coffee-bean and leaf mark crafted for Ethiopian specialty coffee exporter Enku Coffee.',
         related_project_slug: 'enku-coffee',
         background_pref: 'dark',
-        featured: 1,
+        featured: true,
       },
       {
         slug: 'giftycof',
@@ -237,7 +283,7 @@ export function initDatabase() {
         description: 'Circular "G" and mountain emblem symbolizing the forest-to-cup journey.',
         related_project_slug: 'giftycof',
         background_pref: 'dark',
-        featured: 1,
+        featured: true,
       },
       {
         slug: 'tommy-mining',
@@ -250,7 +296,7 @@ export function initDatabase() {
         description: 'Interlocking "M" monogram integrated with a mining pickaxe silhouette.',
         related_project_slug: '',
         background_pref: 'dark',
-        featured: 1,
+        featured: true,
       },
       {
         slug: 'kegnumam',
@@ -263,7 +309,7 @@ export function initDatabase() {
         description: 'Industrial badge emblem featuring structural pillars and bold corporate typography.',
         related_project_slug: '',
         background_pref: 'dark',
-        featured: 0,
+        featured: false,
       },
       {
         slug: 'taap-cards',
@@ -276,7 +322,7 @@ export function initDatabase() {
         description: 'Minimalist wordmark incorporating contactless NFC wave arcs above the letterforms.',
         related_project_slug: '',
         background_pref: 'dark',
-        featured: 1,
+        featured: true,
       },
       {
         slug: 'efe-trading',
@@ -289,7 +335,7 @@ export function initDatabase() {
         description: 'Custom typographic wordmark integrating directional exchange arrows.',
         related_project_slug: '',
         background_pref: 'dark',
-        featured: 0,
+        featured: false,
       },
       {
         slug: 'wub-enjera',
@@ -302,7 +348,7 @@ export function initDatabase() {
         description: 'Circular silhouette emblem pairing cultural portrait profile with teff grain.',
         related_project_slug: '',
         background_pref: 'dark',
-        featured: 1,
+        featured: true,
       },
       {
         slug: 'amapiano',
@@ -315,60 +361,79 @@ export function initDatabase() {
         description: 'Dynamic geometric camera/sound mark for entertainment production.',
         related_project_slug: '',
         background_pref: 'dark',
-        featured: 0,
+        featured: false,
       },
     ];
 
-    const insertLogo = db.prepare(`
-      INSERT INTO logos (
-        slug, brand_name, image_url, format, category, industry, year,
-        description, related_project_slug, background_pref, featured, display_order, status
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'published')
-    `);
-
-    SEED_LOGOS.forEach((l, i) => {
-      insertLogo.run(
-        l.slug,
-        l.brand_name,
-        l.image_url,
-        l.format,
-        l.category,
-        l.industry,
-        l.year,
-        l.description,
-        l.related_project_slug,
-        l.background_pref,
-        l.featured,
-        i + 1
+    for (let i = 0; i < SEED_LOGOS.length; i++) {
+      const l = SEED_LOGOS[i];
+      await pool.query(
+        `INSERT INTO logos (
+          slug, brand_name, image_url, format, category, industry, year,
+          description, related_project_slug, background_pref, featured, display_order, status
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'published')`,
+        [
+          l.slug,
+          l.brand_name,
+          l.image_url,
+          l.format,
+          l.category,
+          l.industry,
+          l.year,
+          l.description,
+          l.related_project_slug,
+          l.background_pref,
+          l.featured,
+          i + 1,
+        ]
       );
-    });
+    }
   }
 
-  // Seed Media index from public/images/projects & public/images/logos if empty
-  const mediaCount = db.prepare('SELECT COUNT(*) as c FROM media').get() as { c: number };
-  if (mediaCount.c === 0) {
-    const insertMedia = db.prepare(`
-      INSERT INTO media (filename, original_name, url, mime_type, size_bytes, project_slug, alt_text, description)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    `);
+  // Seed Media index if empty
+  const mediaRes = await pool.query('SELECT COUNT(*)::int AS c FROM media');
+  if (mediaRes.rows[0].c === 0) {
     const pubProjects = path.resolve(process.cwd(), 'public', 'images', 'projects');
     if (fs.existsSync(pubProjects)) {
       for (const slug of fs.readdirSync(pubProjects)) {
         const dir = path.join(pubProjects, slug);
         if (!fs.statSync(dir).isDirectory()) continue;
-        for (const file of fs.readdirSync(dir)) {
-          const full = path.join(dir, file);
-          const stat = fs.statSync(full);
-          insertMedia.run(
-            file,
-            file,
-            `/images/projects/${slug}/${file}`,
-            'image/png',
-            stat.size,
-            slug,
-            `${slug} ${file.replace('.png', '')}`,
-            `Project mockup for ${slug}`
-          );
+        for (const entry of fs.readdirSync(dir)) {
+          const full = path.join(dir, entry);
+          if (fs.statSync(full).isDirectory() && entry === 'mockups') {
+            for (const mfile of fs.readdirSync(full)) {
+              const mfull = path.join(full, mfile);
+              const stat = fs.statSync(mfull);
+              await pool.query(
+                `INSERT INTO media (filename, original_name, url, mime_type, size_bytes, project_slug, alt_text, description)
+                 VALUES ($1,$2,$3,'image/jpeg',$4,$5,$6,$7)`,
+                [
+                  mfile,
+                  mfile,
+                  `/images/projects/${slug}/mockups/${mfile}`,
+                  stat.size,
+                  slug,
+                  `${slug} ${mfile}`,
+                  `Brand mockup for ${slug}`,
+                ]
+              );
+            }
+          } else if (fs.statSync(full).isFile()) {
+            const stat = fs.statSync(full);
+            await pool.query(
+              `INSERT INTO media (filename, original_name, url, mime_type, size_bytes, project_slug, alt_text, description)
+               VALUES ($1,$2,$3,'image/png',$4,$5,$6,$7)`,
+              [
+                entry,
+                entry,
+                `/images/projects/${slug}/${entry}`,
+                stat.size,
+                slug,
+                `${slug} ${entry.replace('.png', '')}`,
+                `Project presentation for ${slug}`,
+              ]
+            );
+          }
         }
       }
     }
@@ -377,23 +442,19 @@ export function initDatabase() {
       for (const file of fs.readdirSync(pubLogos)) {
         const full = path.join(pubLogos, file);
         const stat = fs.statSync(full);
-        insertMedia.run(
-          file,
-          file,
-          `/images/logos/${file}`,
-          'image/png',
-          stat.size,
-          'logofolio',
-          file.replace('.png', ''),
-          'Logofolio brand mark'
+        await pool.query(
+          `INSERT INTO media (filename, original_name, url, mime_type, size_bytes, project_slug, alt_text, description)
+           VALUES ($1,$2,$3,'image/png',$4,'logofolio',$5,'Logofolio brand mark')`,
+          [file, file, `/images/logos/${file}`, stat.size, file.replace('.png', '')]
         );
       }
     }
   }
 }
 
-export function logActivity(action: string, entityType: string, entityTitle: string) {
-  db.prepare(
-    'INSERT INTO activity_log (action, entity_type, entity_title) VALUES (?, ?, ?)'
-  ).run(action, entityType, entityTitle);
+export async function logActivity(action: string, entityType: string, entityTitle: string) {
+  await pool.query(
+    'INSERT INTO activity_log (action, entity_type, entity_title) VALUES ($1, $2, $3)',
+    [action, entityType, entityTitle]
+  );
 }

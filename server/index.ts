@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import express, { Request, Response, NextFunction } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
@@ -6,21 +7,21 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { db, initDatabase, logActivity } from './db';
+import { initDatabase, logActivity, pool } from './db';
 
 const execFileAsync = promisify(execFile);
-initDatabase();
 
 const app = express();
 const PORT = Number(process.env.PORT || 3001);
 const JWT_SECRET = process.env.JWT_SECRET || 'lemmi-portfolio-secret-key-2026';
-const UPLOADS_DIR = path.resolve(process.cwd(), 'server', 'uploads');
+const UPLOADS_DIR = process.env.VERCEL
+  ? '/tmp/uploads'
+  : path.resolve(process.cwd(), 'server', 'uploads');
 fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 
 app.use(express.json({ limit: '10mb' }));
 app.use('/uploads', express.static(UPLOADS_DIR));
 
-// Multer storage & validation
 const ALLOWED_MIME = new Set([
   'image/png',
   'image/jpeg',
@@ -125,11 +126,8 @@ function parseLogoRow(row: Record<string, unknown>) {
   };
 }
 
-function getAllSettings(): Record<string, unknown> {
-  const rows = db.prepare('SELECT key, value FROM site_settings').all() as Array<{
-    key: string;
-    value: string;
-  }>;
+async function getAllSettings(): Promise<Record<string, unknown>> {
+  const { rows } = await pool.query('SELECT key, value FROM site_settings');
   const out: Record<string, unknown> = {};
   for (const r of rows) {
     try {
@@ -142,45 +140,51 @@ function getAllSettings(): Record<string, unknown> {
 }
 
 // ---------------- PUBLIC ROUTES ----------------
-app.get('/api/public/portfolio', (_req, res) => {
-  const settings = getAllSettings();
-  const projectRows = db
-    .prepare("SELECT * FROM projects WHERE status = 'published' ORDER BY display_order ASC, id ASC")
-    .all() as Record<string, unknown>[];
-  const logoRows = db
-    .prepare("SELECT * FROM logos WHERE status = 'published' ORDER BY display_order ASC, id ASC")
-    .all() as Record<string, unknown>[];
-
-  res.json({
-    settings,
-    projects: projectRows.map(parseProjectRow),
-    logos: logoRows.map(parseLogoRow),
-  });
+app.get('/api/public/portfolio', async (_req, res) => {
+  try {
+    const settings = await getAllSettings();
+    const projectRes = await pool.query(
+      "SELECT * FROM projects WHERE status = 'published' ORDER BY display_order ASC, id ASC"
+    );
+    const logoRes = await pool.query(
+      "SELECT * FROM logos WHERE status = 'published' ORDER BY display_order ASC, id ASC"
+    );
+    res.json({
+      settings,
+      projects: projectRes.rows.map(parseProjectRow),
+      logos: logoRes.rows.map(parseLogoRow),
+    });
+  } catch (err) {
+    res.status(500).json({ error: String(err) });
+  }
 });
 
 // ---------------- AUTH ROUTES ----------------
-app.post('/api/auth/login', (req, res) => {
-  const { email, password } = req.body || {};
-  if (!email || !password) {
-    res.status(400).json({ error: 'Email and password are required' });
-    return;
+app.post('/api/auth/login', async (req, res) => {
+  try {
+    const { email, password } = req.body || {};
+    if (!email || !password) {
+      res.status(400).json({ error: 'Email and password are required' });
+      return;
+    }
+    const { rows } = await pool.query('SELECT * FROM users WHERE email = $1', [email]);
+    const user = rows[0];
+    if (!user || !bcrypt.compareSync(password, user.password_hash)) {
+      res.status(401).json({ error: 'Invalid credentials' });
+      return;
+    }
+    const token = jwt.sign(
+      { id: user.id, email: user.email, name: user.name, role: user.role },
+      JWT_SECRET,
+      { expiresIn: '7d' }
+    );
+    res.json({
+      token,
+      user: { id: user.id, email: user.email, name: user.name, role: user.role },
+    });
+  } catch (err) {
+    res.status(500).json({ error: String(err) });
   }
-  const user = db.prepare('SELECT * FROM users WHERE email = ?').get(email) as
-    | { id: number; email: string; password_hash: string; name: string; role: string }
-    | undefined;
-  if (!user || !bcrypt.compareSync(password, user.password_hash)) {
-    res.status(401).json({ error: 'Invalid credentials' });
-    return;
-  }
-  const token = jwt.sign(
-    { id: user.id, email: user.email, name: user.name, role: user.role },
-    JWT_SECRET,
-    { expiresIn: '7d' }
-  );
-  res.json({
-    token,
-    user: { id: user.id, email: user.email, name: user.name, role: user.role },
-  });
 });
 
 app.get('/api/auth/me', requireAuth, (req: AuthRequest, res) => {
@@ -188,393 +192,391 @@ app.get('/api/auth/me', requireAuth, (req: AuthRequest, res) => {
 });
 
 // ---------------- ADMIN DASHBOARD ----------------
-app.get('/api/admin/dashboard', requireAuth, (_req, res) => {
-  const publishedProjects = (
-    db.prepare("SELECT COUNT(*) as c FROM projects WHERE status = 'published'").get() as { c: number }
-  ).c;
-  const draftProjects = (
-    db.prepare("SELECT COUNT(*) as c FROM projects WHERE status != 'published'").get() as { c: number }
-  ).c;
-  const totalLogos = (db.prepare('SELECT COUNT(*) as c FROM logos').get() as { c: number }).c;
-  const totalMedia = (db.prepare('SELECT COUNT(*) as c FROM media').get() as { c: number }).c;
-  const recentActivity = db
-    .prepare('SELECT * FROM activity_log ORDER BY id DESC LIMIT 12')
-    .all();
+app.get('/api/admin/dashboard', requireAuth, async (_req, res) => {
+  try {
+    const pubRes = await pool.query(
+      "SELECT COUNT(*)::int AS c FROM projects WHERE status = 'published'"
+    );
+    const draftRes = await pool.query(
+      "SELECT COUNT(*)::int AS c FROM projects WHERE status != 'published'"
+    );
+    const logoRes = await pool.query('SELECT COUNT(*)::int AS c FROM logos');
+    const mediaRes = await pool.query('SELECT COUNT(*)::int AS c FROM media');
+    const actRes = await pool.query(
+      'SELECT * FROM activity_log ORDER BY id DESC LIMIT 12'
+    );
 
-  res.json({
-    stats: { publishedProjects, draftProjects, totalLogos, totalMedia },
-    recentActivity,
-  });
+    res.json({
+      stats: {
+        publishedProjects: pubRes.rows[0].c,
+        draftProjects: draftRes.rows[0].c,
+        totalLogos: logoRes.rows[0].c,
+        totalMedia: mediaRes.rows[0].c,
+      },
+      recentActivity: actRes.rows,
+    });
+  } catch (err) {
+    res.status(500).json({ error: String(err) });
+  }
 });
 
 // ---------------- ADMIN PROJECTS ----------------
-app.get('/api/admin/projects', requireAuth, (_req, res) => {
-  const rows = db
-    .prepare('SELECT * FROM projects ORDER BY display_order ASC, id ASC')
-    .all() as Record<string, unknown>[];
+app.get('/api/admin/projects', requireAuth, async (_req, res) => {
+  const { rows } = await pool.query(
+    'SELECT * FROM projects ORDER BY display_order ASC, id ASC'
+  );
   res.json({ projects: rows.map(parseProjectRow) });
 });
 
-app.post('/api/admin/projects', requireAuth, (req, res) => {
-  const b = req.body || {};
-  const slug =
-    b.slug ||
-    String(b.title || 'project')
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/(^-|-$)/g, '') +
-      '-' +
-      Date.now().toString().slice(-4);
+app.post('/api/admin/projects', requireAuth, async (req, res) => {
+  try {
+    const b = req.body || {};
+    const slug =
+      b.slug ||
+      String(b.title || 'project')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/(^-|-$)/g, '') +
+        '-' +
+        Date.now().toString().slice(-4);
 
-  const maxOrder = (
-    db.prepare('SELECT COALESCE(MAX(display_order), 0) as m FROM projects').get() as { m: number }
-  ).m;
+    const maxRes = await pool.query(
+      'SELECT COALESCE(MAX(display_order), 0)::int AS m FROM projects'
+    );
+    const maxOrder = maxRes.rows[0].m;
 
-  const info = db
-    .prepare(`
-      INSERT INTO projects (
+    const { rows } = await pool.query(
+      `INSERT INTO projects (
         slug, title, client, category, discipline_tags, year, role, scope,
         accent_color, status, featured, display_order, short_descriptor,
         cover_image, cover_alt, background, challenge, strategy, concept,
         identity_system, gallery
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `)
-    .run(
-      slug,
-      b.title || 'Untitled Project',
-      b.client || '',
-      b.category || 'Brand Identity',
-      JSON.stringify(b.disciplineTags || []),
-      b.year || String(new Date().getFullYear()),
-      b.role || 'Brand Designer',
-      b.scope || '',
-      b.accentColor || '#111110',
-      b.status || 'draft',
-      b.featured ? 1 : 0,
-      b.displayOrder ?? maxOrder + 1,
-      b.shortDescriptor || '',
-      b.coverImage || '',
-      b.coverAlt || b.title || '',
-      b.background || '',
-      b.challenge || '',
-      b.strategy || '',
-      b.concept || '',
-      JSON.stringify(b.identitySystem || { colors: [], typography: [] }),
-      JSON.stringify(b.gallery || [])
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)
+      RETURNING *`,
+      [
+        slug,
+        b.title || 'Untitled Project',
+        b.client || '',
+        b.category || 'Brand Identity',
+        JSON.stringify(b.disciplineTags || []),
+        b.year || String(new Date().getFullYear()),
+        b.role || 'Brand Designer',
+        b.scope || '',
+        b.accentColor || '#111110',
+        b.status || 'draft',
+        Boolean(b.featured),
+        b.displayOrder ?? maxOrder + 1,
+        b.shortDescriptor || '',
+        b.coverImage || '',
+        b.coverAlt || b.title || '',
+        b.background || '',
+        b.challenge || '',
+        b.strategy || '',
+        b.concept || '',
+        JSON.stringify(b.identitySystem || { colors: [], typography: [] }),
+        JSON.stringify(b.gallery || []),
+      ]
     );
 
-  logActivity('Created', 'project', b.title || slug);
-  const created = db.prepare('SELECT * FROM projects WHERE id = ?').get(info.lastInsertRowid) as Record<
-    string,
-    unknown
-  >;
-  res.status(201).json({ project: parseProjectRow(created) });
+    await logActivity('Created', 'project', b.title || slug);
+    res.status(201).json({ project: parseProjectRow(rows[0]) });
+  } catch (err) {
+    res.status(500).json({ error: String(err) });
+  }
 });
 
-app.put('/api/admin/projects/:id', requireAuth, (req, res) => {
+app.put('/api/admin/projects/:id', requireAuth, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const exRes = await pool.query('SELECT * FROM projects WHERE id = $1', [id]);
+    const existing = exRes.rows[0];
+    if (!existing) {
+      res.status(404).json({ error: 'Project not found' });
+      return;
+    }
+    const b = req.body || {};
+    const { rows } = await pool.query(
+      `UPDATE projects SET
+        title = $1, client = $2, category = $3, discipline_tags = $4, year = $5,
+        role = $6, scope = $7, accent_color = $8, status = $9, featured = $10,
+        display_order = $11, short_descriptor = $12, cover_image = $13, cover_alt = $14,
+        background = $15, challenge = $16, strategy = $17, concept = $18,
+        identity_system = $19, gallery = $20, updated_at = NOW()
+      WHERE id = $21 RETURNING *`,
+      [
+        b.title ?? existing.title,
+        b.client ?? existing.client,
+        b.category ?? existing.category,
+        b.disciplineTags ? JSON.stringify(b.disciplineTags) : existing.discipline_tags,
+        b.year ?? existing.year,
+        b.role ?? existing.role,
+        b.scope ?? existing.scope,
+        b.accentColor ?? existing.accent_color,
+        b.status ?? existing.status,
+        b.featured !== undefined ? Boolean(b.featured) : existing.featured,
+        b.displayOrder ?? existing.display_order,
+        b.shortDescriptor ?? existing.short_descriptor,
+        b.coverImage ?? existing.cover_image,
+        b.coverAlt ?? existing.cover_alt,
+        b.background ?? existing.background,
+        b.challenge ?? existing.challenge,
+        b.strategy ?? existing.strategy,
+        b.concept ?? existing.concept,
+        b.identitySystem ? JSON.stringify(b.identitySystem) : existing.identity_system,
+        b.gallery ? JSON.stringify(b.gallery) : existing.gallery,
+        id,
+      ]
+    );
+    await logActivity('Updated', 'project', (b.title ?? existing.title) as string);
+    res.json({ project: parseProjectRow(rows[0]) });
+  } catch (err) {
+    res.status(500).json({ error: String(err) });
+  }
+});
+
+app.delete('/api/admin/projects/:id', requireAuth, async (req, res) => {
   const id = Number(req.params.id);
-  const existing = db.prepare('SELECT * FROM projects WHERE id = ?').get(id) as
-    | Record<string, unknown>
-    | undefined;
-  if (!existing) {
+  const { rows } = await pool.query('DELETE FROM projects WHERE id = $1 RETURNING title', [id]);
+  if (rows.length === 0) {
     res.status(404).json({ error: 'Project not found' });
     return;
   }
-  const b = req.body || {};
-  db.prepare(`
-    UPDATE projects SET
-      title = ?, client = ?, category = ?, discipline_tags = ?, year = ?,
-      role = ?, scope = ?, accent_color = ?, status = ?, featured = ?,
-      display_order = ?, short_descriptor = ?, cover_image = ?, cover_alt = ?,
-      background = ?, challenge = ?, strategy = ?, concept = ?,
-      identity_system = ?, gallery = ?, updated_at = datetime('now')
-    WHERE id = ?
-  `).run(
-    b.title ?? existing.title,
-    b.client ?? existing.client,
-    b.category ?? existing.category,
-    b.disciplineTags ? JSON.stringify(b.disciplineTags) : existing.discipline_tags,
-    b.year ?? existing.year,
-    b.role ?? existing.role,
-    b.scope ?? existing.scope,
-    b.accentColor ?? existing.accent_color,
-    b.status ?? existing.status,
-    b.featured !== undefined ? (b.featured ? 1 : 0) : existing.featured,
-    b.displayOrder ?? existing.display_order,
-    b.shortDescriptor ?? existing.short_descriptor,
-    b.coverImage ?? existing.cover_image,
-    b.coverAlt ?? existing.cover_alt,
-    b.background ?? existing.background,
-    b.challenge ?? existing.challenge,
-    b.strategy ?? existing.strategy,
-    b.concept ?? existing.concept,
-    b.identitySystem ? JSON.stringify(b.identitySystem) : existing.identity_system,
-    b.gallery ? JSON.stringify(b.gallery) : existing.gallery,
-    id
-  );
-
-  logActivity('Updated', 'project', (b.title ?? existing.title) as string);
-  const updated = db.prepare('SELECT * FROM projects WHERE id = ?').get(id) as Record<
-    string,
-    unknown
-  >;
-  res.json({ project: parseProjectRow(updated) });
-});
-
-app.delete('/api/admin/projects/:id', requireAuth, (req, res) => {
-  const id = Number(req.params.id);
-  const existing = db.prepare('SELECT title FROM projects WHERE id = ?').get(id) as
-    | { title: string }
-    | undefined;
-  if (!existing) {
-    res.status(404).json({ error: 'Project not found' });
-    return;
-  }
-  db.prepare('DELETE FROM projects WHERE id = ?').run(id);
-  logActivity('Deleted', 'project', existing.title);
+  await logActivity('Deleted', 'project', rows[0].title);
   res.json({ ok: true });
 });
 
-app.post('/api/admin/projects/reorder', requireAuth, (req, res) => {
+app.post('/api/admin/projects/reorder', requireAuth, async (req, res) => {
   const { orderedIds } = req.body || {};
   if (!Array.isArray(orderedIds)) {
     res.status(400).json({ error: 'orderedIds array required' });
     return;
   }
-  const stmt = db.prepare('UPDATE projects SET display_order = ? WHERE id = ?');
-  const tx = db.transaction((ids: number[]) => {
-    ids.forEach((id, idx) => stmt.run(idx + 1, id));
-  });
-  tx(orderedIds);
-  logActivity('Reordered', 'project', `${orderedIds.length} projects`);
+  for (let i = 0; i < orderedIds.length; i++) {
+    await pool.query('UPDATE projects SET display_order = $1 WHERE id = $2', [
+      i + 1,
+      orderedIds[i],
+    ]);
+  }
+  await logActivity('Reordered', 'project', `${orderedIds.length} projects`);
   res.json({ ok: true });
 });
 
 // ---------------- ADMIN LOGOFOLIO ----------------
-app.get('/api/admin/logos', requireAuth, (_req, res) => {
-  const rows = db
-    .prepare('SELECT * FROM logos ORDER BY display_order ASC, id ASC')
-    .all() as Record<string, unknown>[];
+app.get('/api/admin/logos', requireAuth, async (_req, res) => {
+  const { rows } = await pool.query('SELECT * FROM logos ORDER BY display_order ASC, id ASC');
   res.json({ logos: rows.map(parseLogoRow) });
 });
 
-app.post('/api/admin/logos', requireAuth, (req, res) => {
-  const b = req.body || {};
-  const slug =
-    b.slug ||
-    String(b.brandName || 'logo')
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/(^-|-$)/g, '') +
-      '-' +
-      Date.now().toString().slice(-4);
-  const maxOrder = (
-    db.prepare('SELECT COALESCE(MAX(display_order), 0) as m FROM logos').get() as { m: number }
-  ).m;
+app.post('/api/admin/logos', requireAuth, async (req, res) => {
+  try {
+    const b = req.body || {};
+    const slug =
+      b.slug ||
+      String(b.brandName || 'logo')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/(^-|-$)/g, '') +
+        '-' +
+        Date.now().toString().slice(-4);
+    const maxRes = await pool.query(
+      'SELECT COALESCE(MAX(display_order), 0)::int AS m FROM logos'
+    );
+    const maxOrder = maxRes.rows[0].m;
 
-  const info = db
-    .prepare(`
-      INSERT INTO logos (
+    const { rows } = await pool.query(
+      `INSERT INTO logos (
         slug, brand_name, image_url, format, category, industry, year,
         description, related_project_slug, background_pref, featured,
         display_order, status, variations
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `)
-    .run(
-      slug,
-      b.brandName || 'Untitled Mark',
-      b.imageUrl || '',
-      b.format || 'PNG',
-      b.category || 'Combination marks',
-      b.industry || '',
-      b.year || String(new Date().getFullYear()),
-      b.description || '',
-      b.relatedProjectSlug || '',
-      b.backgroundPref || 'dark',
-      b.featured ? 1 : 0,
-      b.displayOrder ?? maxOrder + 1,
-      b.status || 'published',
-      JSON.stringify(b.variations || [])
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING *`,
+      [
+        slug,
+        b.brandName || 'Untitled Mark',
+        b.imageUrl || '',
+        b.format || 'PNG',
+        b.category || 'Combination marks',
+        b.industry || '',
+        b.year || String(new Date().getFullYear()),
+        b.description || '',
+        b.relatedProjectSlug || '',
+        b.backgroundPref || 'dark',
+        Boolean(b.featured),
+        b.displayOrder ?? maxOrder + 1,
+        b.status || 'published',
+        JSON.stringify(b.variations || []),
+      ]
     );
-
-  logActivity('Created', 'logo', b.brandName || slug);
-  const created = db.prepare('SELECT * FROM logos WHERE id = ?').get(info.lastInsertRowid) as Record<
-    string,
-    unknown
-  >;
-  res.status(201).json({ logo: parseLogoRow(created) });
+    await logActivity('Created', 'logo', b.brandName || slug);
+    res.status(201).json({ logo: parseLogoRow(rows[0]) });
+  } catch (err) {
+    res.status(500).json({ error: String(err) });
+  }
 });
 
-app.put('/api/admin/logos/:id', requireAuth, (req, res) => {
+app.put('/api/admin/logos/:id', requireAuth, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const exRes = await pool.query('SELECT * FROM logos WHERE id = $1', [id]);
+    const existing = exRes.rows[0];
+    if (!existing) {
+      res.status(404).json({ error: 'Logo not found' });
+      return;
+    }
+    const b = req.body || {};
+    const { rows } = await pool.query(
+      `UPDATE logos SET
+        brand_name = $1, image_url = $2, format = $3, category = $4, industry = $5,
+        year = $6, description = $7, related_project_slug = $8, background_pref = $9,
+        featured = $10, display_order = $11, status = $12, variations = $13,
+        updated_at = NOW()
+      WHERE id = $14 RETURNING *`,
+      [
+        b.brandName ?? existing.brand_name,
+        b.imageUrl ?? existing.image_url,
+        b.format ?? existing.format,
+        b.category ?? existing.category,
+        b.industry ?? existing.industry,
+        b.year ?? existing.year,
+        b.description ?? existing.description,
+        b.relatedProjectSlug ?? existing.related_project_slug,
+        b.backgroundPref ?? existing.background_pref,
+        b.featured !== undefined ? Boolean(b.featured) : existing.featured,
+        b.displayOrder ?? existing.display_order,
+        b.status ?? existing.status,
+        b.variations ? JSON.stringify(b.variations) : existing.variations,
+        id,
+      ]
+    );
+    await logActivity('Updated', 'logo', (b.brandName ?? existing.brand_name) as string);
+    res.json({ logo: parseLogoRow(rows[0]) });
+  } catch (err) {
+    res.status(500).json({ error: String(err) });
+  }
+});
+
+app.delete('/api/admin/logos/:id', requireAuth, async (req, res) => {
   const id = Number(req.params.id);
-  const existing = db.prepare('SELECT * FROM logos WHERE id = ?').get(id) as
-    | Record<string, unknown>
-    | undefined;
-  if (!existing) {
+  const { rows } = await pool.query('DELETE FROM logos WHERE id = $1 RETURNING brand_name', [id]);
+  if (rows.length === 0) {
     res.status(404).json({ error: 'Logo not found' });
     return;
   }
-  const b = req.body || {};
-  db.prepare(`
-    UPDATE logos SET
-      brand_name = ?, image_url = ?, format = ?, category = ?, industry = ?,
-      year = ?, description = ?, related_project_slug = ?, background_pref = ?,
-      featured = ?, display_order = ?, status = ?, variations = ?,
-      updated_at = datetime('now')
-    WHERE id = ?
-  `).run(
-    b.brandName ?? existing.brand_name,
-    b.imageUrl ?? existing.image_url,
-    b.format ?? existing.format,
-    b.category ?? existing.category,
-    b.industry ?? existing.industry,
-    b.year ?? existing.year,
-    b.description ?? existing.description,
-    b.relatedProjectSlug ?? existing.related_project_slug,
-    b.backgroundPref ?? existing.background_pref,
-    b.featured !== undefined ? (b.featured ? 1 : 0) : existing.featured,
-    b.displayOrder ?? existing.display_order,
-    b.status ?? existing.status,
-    b.variations ? JSON.stringify(b.variations) : existing.variations,
-    id
-  );
-
-  logActivity('Updated', 'logo', (b.brandName ?? existing.brand_name) as string);
-  const updated = db.prepare('SELECT * FROM logos WHERE id = ?').get(id) as Record<
-    string,
-    unknown
-  >;
-  res.json({ logo: parseLogoRow(updated) });
-});
-
-app.delete('/api/admin/logos/:id', requireAuth, (req, res) => {
-  const id = Number(req.params.id);
-  const existing = db.prepare('SELECT brand_name FROM logos WHERE id = ?').get(id) as
-    | { brand_name: string }
-    | undefined;
-  if (!existing) {
-    res.status(404).json({ error: 'Logo not found' });
-    return;
-  }
-  db.prepare('DELETE FROM logos WHERE id = ?').run(id);
-  logActivity('Deleted', 'logo', existing.brand_name);
+  await logActivity('Deleted', 'logo', rows[0].brand_name);
   res.json({ ok: true });
 });
 
-app.post('/api/admin/logos/reorder', requireAuth, (req, res) => {
+app.post('/api/admin/logos/reorder', requireAuth, async (req, res) => {
   const { orderedIds } = req.body || {};
   if (!Array.isArray(orderedIds)) {
     res.status(400).json({ error: 'orderedIds array required' });
     return;
   }
-  const stmt = db.prepare('UPDATE logos SET display_order = ? WHERE id = ?');
-  const tx = db.transaction((ids: number[]) => {
-    ids.forEach((id, idx) => stmt.run(idx + 1, id));
-  });
-  tx(orderedIds);
-  logActivity('Reordered', 'logo', `${orderedIds.length} logos`);
+  for (let i = 0; i < orderedIds.length; i++) {
+    await pool.query('UPDATE logos SET display_order = $1 WHERE id = $2', [
+      i + 1,
+      orderedIds[i],
+    ]);
+  }
+  await logActivity('Reordered', 'logo', `${orderedIds.length} logos`);
   res.json({ ok: true });
 });
 
 // ---------------- ADMIN MEDIA & PDF EXTRACTION ----------------
-app.get('/api/admin/media', requireAuth, (req, res) => {
+app.get('/api/admin/media', requireAuth, async (req, res) => {
   const q = String(req.query.q || '').trim().toLowerCase();
   const project = String(req.query.project || '').trim();
-  let rows = db.prepare('SELECT * FROM media ORDER BY id DESC').all() as Array<
-    Record<string, unknown>
-  >;
+  const { rows } = await pool.query('SELECT * FROM media ORDER BY id DESC');
+  let filtered = rows as Array<Record<string, unknown>>;
   if (project) {
-    rows = rows.filter((r) => r.project_slug === project);
+    filtered = filtered.filter((r) => r.project_slug === project);
   }
   if (q) {
-    rows = rows.filter(
-      (r) =>
+    filtered = filtered.filter((r) =>
         String(r.original_name).toLowerCase().includes(q) ||
         String(r.alt_text).toLowerCase().includes(q) ||
         String(r.description).toLowerCase().includes(q)
     );
   }
-  res.json({ media: rows });
+  res.json({ media: filtered });
 });
 
 app.post(
   '/api/admin/media/upload',
   requireAuth,
   upload.array('files', 20),
-  (req, res) => {
+  async (req, res) => {
     const files = (req.files as Express.Multer.File[]) || [];
     const projectSlug = String(req.body?.projectSlug || '');
-    const insert = db.prepare(`
-      INSERT INTO media (filename, original_name, url, mime_type, size_bytes, project_slug, alt_text, description)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    `);
     const created: unknown[] = [];
     for (const f of files) {
       const url = `/uploads/${f.filename}`;
-      const info = insert.run(
-        f.filename,
-        f.originalname,
-        url,
-        f.mimetype,
-        f.size,
-        projectSlug,
-        f.originalname.replace(/\.[^.]+$/, ''),
-        ''
+      const { rows } = await pool.query(
+        `INSERT INTO media (filename, original_name, url, mime_type, size_bytes, project_slug, alt_text, description)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
+        [
+          f.filename,
+          f.originalname,
+          url,
+          f.mimetype,
+          f.size,
+          projectSlug,
+          f.originalname.replace(/\.[^.]+$/, ''),
+          '',
+        ]
       );
-      created.push(db.prepare('SELECT * FROM media WHERE id = ?').get(info.lastInsertRowid));
+      created.push(rows[0]);
     }
     if (files.length > 0) {
-      logActivity('Uploaded', 'media', `${files.length} file(s)`);
+      await logActivity('Uploaded', 'media', `${files.length} file(s)`);
     }
     res.status(201).json({ media: created });
   }
 );
 
-app.put('/api/admin/media/:id', requireAuth, (req, res) => {
+app.put('/api/admin/media/:id', requireAuth, async (req, res) => {
   const id = Number(req.params.id);
-  const existing = db.prepare('SELECT * FROM media WHERE id = ?').get(id) as
-    | Record<string, unknown>
-    | undefined;
+  const exRes = await pool.query('SELECT * FROM media WHERE id = $1', [id]);
+  const existing = exRes.rows[0];
   if (!existing) {
     res.status(404).json({ error: 'Media item not found' });
     return;
   }
   const b = req.body || {};
-  db.prepare(
-    'UPDATE media SET project_slug = ?, alt_text = ?, description = ? WHERE id = ?'
-  ).run(
-    b.project_slug ?? existing.project_slug,
-    b.alt_text ?? existing.alt_text,
-    b.description ?? existing.description,
-    id
+  const { rows } = await pool.query(
+    'UPDATE media SET project_slug = $1, alt_text = $2, description = $3 WHERE id = $4 RETURNING *',
+    [
+      b.project_slug ?? existing.project_slug,
+      b.alt_text ?? existing.alt_text,
+      b.description ?? existing.description,
+      id,
+    ]
   );
-  const updated = db.prepare('SELECT * FROM media WHERE id = ?').get(id);
-  res.json({ media: updated });
+  res.json({ media: rows[0] });
 });
 
-app.delete('/api/admin/media/:id', requireAuth, (req, res) => {
+app.delete('/api/admin/media/:id', requireAuth, async (req, res) => {
   const id = Number(req.params.id);
-  const existing = db.prepare('SELECT * FROM media WHERE id = ?').get(id) as
-    | { filename: string; url: string; original_name: string }
-    | undefined;
-  if (!existing) {
+  const { rows } = await pool.query(
+    'DELETE FROM media WHERE id = $1 RETURNING filename, url, original_name',
+    [id]
+  );
+  if (rows.length === 0) {
     res.status(404).json({ error: 'Media item not found' });
     return;
   }
+  const existing = rows[0];
   if (existing.url.startsWith('/uploads/')) {
     const filePath = path.join(UPLOADS_DIR, existing.filename);
     if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
   }
-  db.prepare('DELETE FROM media WHERE id = ?').run(id);
-  logActivity('Deleted', 'media', existing.original_name);
+  await logActivity('Deleted', 'media', existing.original_name);
   res.json({ ok: true });
 });
 
 app.post('/api/admin/media/:id/extract-pdf', requireAuth, async (req, res) => {
   const id = Number(req.params.id);
-  const item = db.prepare('SELECT * FROM media WHERE id = ?').get(id) as
-    | { filename: string; url: string; project_slug: string; original_name: string }
-    | undefined;
+  const { rows } = await pool.query('SELECT * FROM media WHERE id = $1', [id]);
+  const item = rows[0];
   if (!item || !item.url.toLowerCase().endsWith('.pdf')) {
     res.status(400).json({ error: 'Valid uploaded PDF media item required' });
     return;
@@ -616,24 +618,24 @@ print(json.dumps(files))
       size: number;
       page: number;
     }>;
-    const insert = db.prepare(`
-      INSERT INTO media (filename, original_name, url, mime_type, size_bytes, project_slug, alt_text, description)
-      VALUES (?, ?, ?, 'image/png', ?, ?, ?, ?)
-    `);
     const created: unknown[] = [];
     for (const ex of extracted) {
-      const info = insert.run(
-        ex.filename,
-        `${item.original_name} (p.${ex.page})`,
-        `/uploads/${ex.filename}`,
-        ex.size,
-        item.project_slug,
-        `${item.original_name} page ${ex.page}`,
-        `Extracted from ${item.original_name}`
+      const ins = await pool.query(
+        `INSERT INTO media (filename, original_name, url, mime_type, size_bytes, project_slug, alt_text, description)
+         VALUES ($1,$2,$3,'image/png',$4,$5,$6,$7) RETURNING *`,
+        [
+          ex.filename,
+          `${item.original_name} (p.${ex.page})`,
+          `/uploads/${ex.filename}`,
+          ex.size,
+          item.project_slug,
+          `${item.original_name} page ${ex.page}`,
+          `Extracted from ${item.original_name}`,
+        ]
       );
-      created.push(db.prepare('SELECT * FROM media WHERE id = ?').get(info.lastInsertRowid));
+      created.push(ins.rows[0]);
     }
-    logActivity('Extracted PDF', 'media', `${item.original_name} (${created.length} pages)`);
+    await logActivity('Extracted PDF', 'media', `${item.original_name} (${created.length} pages)`);
     res.json({ extracted: created });
   } catch (err) {
     res.status(500).json({ error: `PDF extraction failed: ${String(err)}` });
@@ -641,28 +643,26 @@ print(json.dumps(files))
 });
 
 // ---------------- ADMIN SETTINGS & PROFILE ----------------
-app.get('/api/admin/settings', requireAuth, (_req, res) => {
-  res.json({ settings: getAllSettings() });
+app.get('/api/admin/settings', requireAuth, async (_req, res) => {
+  res.json({ settings: await getAllSettings() });
 });
 
-app.put('/api/admin/settings', requireAuth, (req, res) => {
+app.put('/api/admin/settings', requireAuth, async (req, res) => {
   const updates = req.body || {};
-  const stmt = db.prepare(
-    'INSERT INTO site_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value'
-  );
-  const tx = db.transaction((obj: Record<string, unknown>) => {
-    for (const [k, v] of Object.entries(obj)) {
-      stmt.run(k, JSON.stringify(v));
-    }
-  });
-  tx(updates);
-  logActivity('Updated', 'settings', Object.keys(updates).join(', '));
-  res.json({ settings: getAllSettings() });
+  for (const [k, v] of Object.entries(updates)) {
+    await pool.query(
+      `INSERT INTO site_settings (key, value) VALUES ($1, $2)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+      [k, JSON.stringify(v)]
+    );
+  }
+  await logActivity('Updated', 'settings', Object.keys(updates).join(', '));
+  res.json({ settings: await getAllSettings() });
 });
 
 // ---------------- PRODUCTION STATIC + SPA FALLBACK ----------------
 const DIST_DIR = path.resolve(process.cwd(), 'dist');
-if (fs.existsSync(DIST_DIR) && process.env.NODE_ENV === 'production') {
+if (fs.existsSync(DIST_DIR) && process.env.NODE_ENV === 'production' && !process.env.VERCEL) {
   app.use(express.static(DIST_DIR));
   app.use((req, res, next) => {
     if (req.path.startsWith('/api/') || req.path.startsWith('/uploads/')) {
@@ -673,6 +673,25 @@ if (fs.existsSync(DIST_DIR) && process.env.NODE_ENV === 'production') {
   });
 }
 
-app.listen(PORT, () => {
-  console.log(`Lemmi Portfolio API running at http://localhost:${PORT}`);
-});
+let dbInitPromise: Promise<void> | null = null;
+export function ensureDbInitialized() {
+  if (!dbInitPromise) {
+    dbInitPromise = initDatabase();
+  }
+  return dbInitPromise;
+}
+
+if (!process.env.VERCEL) {
+  ensureDbInitialized()
+    .then(() => {
+      app.listen(PORT, () => {
+        console.log(`Lemmi Portfolio API (Neon PostgreSQL) running at http://localhost:${PORT}`);
+      });
+    })
+    .catch((err: unknown) => {
+      console.error('Failed to initialize Neon PostgreSQL database:', err);
+      process.exit(1);
+    });
+}
+
+export default app;
