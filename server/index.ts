@@ -140,6 +140,10 @@ async function getAllSettings(): Promise<Record<string, unknown>> {
 }
 
 // ---------------- PUBLIC ROUTES ----------------
+app.get('/api/health', (_req, res) => {
+  res.json({ ok: true, dbConfigured: Boolean(process.env.DATABASE_URL) });
+});
+
 app.get('/api/public/portfolio', async (_req, res) => {
   try {
     const settings = await getAllSettings();
@@ -167,7 +171,10 @@ app.post('/api/auth/login', async (req, res) => {
       res.status(400).json({ error: 'Email and password are required' });
       return;
     }
-    const { rows } = await pool.query('SELECT * FROM users WHERE email = $1', [email]);
+    const { rows } = await pool.query(
+      'SELECT * FROM users WHERE LOWER(TRIM(email)) = LOWER(TRIM($1))',
+      [String(email)]
+    );
     const user = rows[0];
     if (!user || !bcrypt.compareSync(password, user.password_hash)) {
       res.status(401).json({ error: 'Invalid credentials' });

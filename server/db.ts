@@ -113,15 +113,23 @@ export async function initDatabase() {
     );
   `);
 
-  // Seed admin user if empty
-  const userRes = await pool.query('SELECT COUNT(*)::int AS c FROM users');
-  if (userRes.rows[0].c === 0) {
-    const defaultPass = process.env.ADMIN_PASSWORD || 'lemmi-admin-2026';
+  // Seed or sync admin user
+  const defaultPass = process.env.ADMIN_PASSWORD || 'lemmi-admin-2026';
+  const userRes = await pool.query('SELECT id FROM users WHERE LOWER(email) = $1', [
+    'lemmitade20@gmail.com',
+  ]);
+  if (userRes.rows.length === 0) {
     const hash = bcrypt.hashSync(defaultPass, 10);
     await pool.query(
       'INSERT INTO users (email, password_hash, name, role) VALUES ($1, $2, $3, $4)',
       ['lemmitade20@gmail.com', hash, 'Lemmi Tadesse', 'admin']
     );
+  } else if (process.env.ADMIN_PASSWORD) {
+    const hash = bcrypt.hashSync(process.env.ADMIN_PASSWORD, 10);
+    await pool.query('UPDATE users SET password_hash = $1 WHERE id = $2', [
+      hash,
+      userRes.rows[0].id,
+    ]);
   }
 
   // Seed settings if empty

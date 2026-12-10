@@ -1,0 +1,17 @@
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import app, { ensureDbInitialized } from '../server/index';
+
+export default async function handler(req: IncomingMessage, res: ServerResponse) {
+  try {
+    await ensureDbInitialized();
+    return app(req as Parameters<typeof app>[0], res as Parameters<typeof app>[1]);
+  } catch (err) {
+    res.statusCode = 500;
+    res.setHeader('Content-Type', 'application/json');
+    res.end(
+      JSON.stringify({
+        error: err instanceof Error ? err.message : 'Server initialization failed',
+      })
+    );
+  }
+}
