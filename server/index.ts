@@ -258,7 +258,7 @@ app.post('/api/auth/login', async (req, res) => {
       return;
     }
     const { rows } = await pool.query(
-      'SELECT * FROM users WHERE LOWER(TRIM(email)) = LOWER(TRIM($1))',
+      'SELECT * FROM cms_users WHERE LOWER(TRIM(email)) = LOWER(TRIM($1))',
       [String(email)]
     );
     const user = rows[0];

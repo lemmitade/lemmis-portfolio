@@ -228,7 +228,7 @@ export async function initDatabase() {
   }
 
   await pool.query(`
-    CREATE TABLE IF NOT EXISTS users (
+    CREATE TABLE IF NOT EXISTS cms_users (
       id SERIAL PRIMARY KEY,
       email TEXT UNIQUE NOT NULL,
       password_hash TEXT NOT NULL DEFAULT '',
@@ -236,10 +236,6 @@ export async function initDatabase() {
       role TEXT NOT NULL DEFAULT 'admin',
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
-
-    ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT NOT NULL DEFAULT '';
-    ALTER TABLE users ADD COLUMN IF NOT EXISTS name TEXT NOT NULL DEFAULT 'Admin';
-    ALTER TABLE users ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'admin';
 
     CREATE TABLE IF NOT EXISTS site_settings (
       key TEXT PRIMARY KEY,
@@ -340,18 +336,18 @@ export async function initDatabase() {
 
   // Seed or sync admin user
   const defaultPass = process.env.ADMIN_PASSWORD || 'lemmi-admin-2026';
-  const userRes = await pool.query('SELECT id, password_hash FROM users WHERE LOWER(email) = $1', [
+  const userRes = await pool.query('SELECT id, password_hash FROM cms_users WHERE LOWER(email) = $1', [
     'lemmitade20@gmail.com',
   ]);
   if (userRes.rows.length === 0) {
     const hash = bcrypt.hashSync(defaultPass, 10);
     await pool.query(
-      'INSERT INTO users (email, password_hash, name, role) VALUES ($1, $2, $3, $4)',
+      'INSERT INTO cms_users (email, password_hash, name, role) VALUES ($1, $2, $3, $4)',
       ['lemmitade20@gmail.com', hash, 'Lemmi Tadesse', 'admin']
     );
   } else if (process.env.ADMIN_PASSWORD || !userRes.rows[0].password_hash) {
     const hash = bcrypt.hashSync(defaultPass, 10);
-    await pool.query("UPDATE users SET password_hash = $1, role = 'admin' WHERE id = $2", [
+    await pool.query("UPDATE cms_users SET password_hash = $1, role = 'admin' WHERE id = $2", [
       hash,
       userRes.rows[0].id,
     ]);
