@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import app, { ensureDbInitialized } from '../server/index';
+import app, { ensureDbInitialized } from '../server/index.js';
 
 export default async function handler(req: IncomingMessage, res: ServerResponse) {
   try {

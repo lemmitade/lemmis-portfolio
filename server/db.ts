@@ -3,7 +3,7 @@ import { Pool } from 'pg';
 import bcrypt from 'bcryptjs';
 import fs from 'node:fs';
 import path from 'node:path';
-import { PROJECTS, SITE_META } from '../src/data/portfolio';
+import { PROJECTS, SITE_META } from '../src/data/portfolio.js';
 
 const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) {
