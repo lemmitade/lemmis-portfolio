@@ -890,6 +890,42 @@ export function AdminPage({
                       }
                     />
                   </label>
+                  <label className="admin-label">
+                    <span>Section Background Tone</span>
+                    <input
+                      type="color"
+                      className="admin-input"
+                      style={{ height: '42px', padding: '4px' }}
+                      value={settings.workPageSettings?.backgroundTone || '#f6f4ef'}
+                      onChange={(e) =>
+                        setSettings({
+                          ...settings,
+                          workPageSettings: {
+                            ...(settings.workPageSettings || DEFAULT_WORK_PAGE),
+                            backgroundTone: e.target.value,
+                          },
+                        })
+                      }
+                    />
+                  </label>
+                  <label className="admin-label">
+                    <span>Section Accent Color</span>
+                    <input
+                      type="color"
+                      className="admin-input"
+                      style={{ height: '42px', padding: '4px' }}
+                      value={settings.workPageSettings?.accentColor || '#111110'}
+                      onChange={(e) =>
+                        setSettings({
+                          ...settings,
+                          workPageSettings: {
+                            ...(settings.workPageSettings || DEFAULT_WORK_PAGE),
+                            accentColor: e.target.value,
+                          },
+                        })
+                      }
+                    />
+                  </label>
                 </div>
               </div>
             </form>

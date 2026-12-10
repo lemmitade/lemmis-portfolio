@@ -93,7 +93,15 @@ export function HomePage({
         </div>
       </section>
 
-      <section id="work" className="section" aria-label="Selected Work">
+      <section
+        id="work"
+        className="section"
+        aria-label="Selected Work"
+        style={{
+          backgroundColor: workCfg?.backgroundTone || undefined,
+          ['--accent' as string]: workCfg?.accentColor || undefined,
+        }}
+      >
         <div className="container">
           <SectionHeading
             index="02"
