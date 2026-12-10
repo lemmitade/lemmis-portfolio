@@ -5,10 +5,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { PROJECTS, SITE_META } from '../src/data/portfolio.js';
 
-const DATABASE_URL = process.env.DATABASE_URL;
+const DATABASE_URL =
+  process.env.DATABASE_URL ||
+  process.env.POSTGRES_URL ||
+  process.env.POSTGRES_PRISMA_URL ||
+  process.env.DATABASE_URL_UNPOOLED ||
+  process.env.NEON_DATABASE_URL;
 if (!DATABASE_URL) {
   console.warn(
-    '[Neon DB] DATABASE_URL is not set. Add it to .env or environment variables to connect to Neon PostgreSQL.'
+    '[Neon DB] DATABASE_URL / POSTGRES_URL is not set. Add it to Vercel Environment Variables (Production & Preview) or .env.'
   );
 }
 
@@ -223,7 +228,7 @@ function buildInitialContentBlocks(p: {
 export async function initDatabase() {
   if (!DATABASE_URL) {
     throw new Error(
-      'Missing DATABASE_URL environment variable. Please set your Neon PostgreSQL connection string in .env'
+      'Missing DATABASE_URL (or POSTGRES_URL) environment variable. Check Vercel Project Settings -> Environment Variables.'
     );
   }
 
