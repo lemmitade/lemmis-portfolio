@@ -1,5 +1,71 @@
 import type { ProjectCaseStudy } from '../data/portfolio';
 
+export type ContentBlockType =
+  | 'hero-media'
+  | 'project-introduction'
+  | 'challenge'
+  | 'creative-strategy'
+  | 'concept-development'
+  | 'logo-presentation'
+  | 'typography'
+  | 'color-palette'
+  | 'brand-applications'
+  | 'packaging-mockups'
+  | 'campaign-visuals'
+  | 'editorial-layouts'
+  | 'image-gallery'
+  | 'video-embed'
+  | 'text-image'
+  | 'full-width-visual'
+  | 'results-outcomes';
+
+export interface ContentBlock {
+  id: string;
+  type: ContentBlockType;
+  title: string;
+  subtitle?: string;
+  body?: string;
+  mediaUrl?: string;
+  mediaType?: 'image' | 'video';
+  gallery?: Array<{
+    url: string;
+    alt?: string;
+    caption?: string;
+    slotTitle?: string;
+    aspect?: '16x9' | '4x3';
+    isMockup?: boolean;
+  }>;
+  meta?: unknown;
+}
+
+export interface WorkCategory {
+  id: number;
+  slug: string;
+  name: string;
+  description: string;
+  coverImage: string;
+  displayOrder: number;
+  status: 'published' | 'draft';
+  isAllWork: boolean;
+  seoTitle: string;
+  seoDescription: string;
+  projectCount: number;
+}
+
+export interface WorkPageSettings {
+  mainHeading: string;
+  supportingDescription: string;
+  introText: string;
+  sectionLabel: string;
+  gridLayout: 'editorial' | '2-col' | '3-col';
+  emptyStateMessage: string;
+  footerCtaHeading: string;
+  footerCtaLabel: string;
+  footerCtaDestination: string;
+  accentColor?: string;
+  backgroundTone?: string;
+}
+
 export interface LogoEntry {
   id: number;
   slug: string;
@@ -38,11 +104,16 @@ export interface AdminProjectRecord {
   client: string;
   category: string;
   disciplineTags: string[];
+  categoryIds: number[];
+  categorySlugs: string[];
   year: string;
   role: string;
   scope: string;
+  credits: string;
+  servicesList: string[];
+  videoPreview: string;
   accentColor: string;
-  status: 'published' | 'draft';
+  status: 'published' | 'draft' | 'archived';
   isDraft: boolean;
   featured: boolean;
   displayOrder: number;
@@ -62,6 +133,17 @@ export interface AdminProjectRecord {
     aspect?: '16x9' | '4x3';
     isMockup?: boolean;
   }>;
+  contentBlocks: ContentBlock[];
+}
+
+export interface DynamicProjectCaseStudy extends ProjectCaseStudy {
+  id?: number;
+  categoryIds?: number[];
+  categorySlugs?: string[];
+  credits?: string;
+  servicesList?: string[];
+  videoPreview?: string;
+  contentBlocks?: ContentBlock[];
 }
 
 export interface SiteSettings {
@@ -90,6 +172,8 @@ export interface SiteSettings {
   footerNote: string;
   seoTitle: string;
   seoDescription: string;
+  workPageSettings?: WorkPageSettings;
+  navigationItems?: Array<{ label: string; target: string }>;
 }
 
 const TOKEN_KEY = 'lemmi_admin_token';
@@ -123,7 +207,7 @@ export async function apiFetch<T>(url: string, options: RequestInit = {}): Promi
   return data as T;
 }
 
-export function mapApiProjectToCaseStudy(p: AdminProjectRecord): ProjectCaseStudy {
+export function mapApiProjectToCaseStudy(p: AdminProjectRecord): DynamicProjectCaseStudy {
   const gallerySlots = (p.gallery || []).map((g, idx) => ({
     src: g.url,
     alt: g.alt || p.title,
@@ -135,14 +219,20 @@ export function mapApiProjectToCaseStudy(p: AdminProjectRecord): ProjectCaseStud
   }));
 
   return {
+    id: p.id,
     slug: p.slug,
     title: p.title,
     client: p.client || p.title,
     category: p.category,
     disciplineTags: (p.disciplineTags || []) as ProjectCaseStudy['disciplineTags'],
+    categoryIds: p.categoryIds || [],
+    categorySlugs: p.categorySlugs || [],
     year: p.year,
     role: p.role,
     scope: p.scope,
+    credits: p.credits || '',
+    servicesList: p.servicesList || [],
+    videoPreview: p.videoPreview || '',
     accentColor: p.accentColor || '#111110',
     isDraft: p.status !== 'published',
     featured: p.featured,
@@ -168,7 +258,7 @@ export function mapApiProjectToCaseStudy(p: AdminProjectRecord): ProjectCaseStud
       typography: [],
       graphicElements: { alt: p.title, slotTitle: 'Visual System', slotHint: '', intakeFolder: '', aspect: '16x9' },
     },
-    applications: gallerySlots.length > 0 ? gallerySlots : [],
+    applications: gallerySlots,
     closingGallery: p.coverImage
       ? [
           {
@@ -182,6 +272,7 @@ export function mapApiProjectToCaseStudy(p: AdminProjectRecord): ProjectCaseStud
           },
         ]
       : [],
+    contentBlocks: p.contentBlocks || [],
     missingAssets: [],
   };
 }

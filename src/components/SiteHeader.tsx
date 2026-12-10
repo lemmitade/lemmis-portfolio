@@ -5,16 +5,31 @@ interface SiteHeaderProps {
   onNavigateHome: () => void;
 }
 
+const DEFAULT_NAV = [
+  { label: 'Work', target: '#work' },
+  { label: 'Logofolio', target: '#logofolio' },
+  { label: 'Services', target: '#services' },
+  { label: 'About', target: '#about' },
+  { label: 'Contact', target: '#contact' },
+];
+
 export function SiteHeader({ settings, onNavigateHome }: SiteHeaderProps) {
-  const handleAnchor = (e: React.MouseEvent<HTMLAnchorElement>, hash: string) => {
-    e.preventDefault();
-    onNavigateHome();
-    requestAnimationFrame(() => {
-      const target = document.querySelector(hash);
-      if (target) {
-        target.scrollIntoView({ behavior: 'smooth' });
-      }
-    });
+  const navItems =
+    settings.navigationItems && settings.navigationItems.length > 0
+      ? settings.navigationItems
+      : DEFAULT_NAV;
+
+  const handleAnchor = (e: React.MouseEvent<HTMLAnchorElement>, target: string) => {
+    if (target.startsWith('#')) {
+      e.preventDefault();
+      onNavigateHome();
+      requestAnimationFrame(() => {
+        const el = document.querySelector(target);
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth' });
+        }
+      });
+    }
   };
 
   return (
@@ -31,25 +46,16 @@ export function SiteHeader({ settings, onNavigateHome }: SiteHeaderProps) {
         </a>
 
         <nav className="site-nav" aria-label="Primary navigation">
-          <a href="#work" className="site-nav__link" onClick={(e) => handleAnchor(e, '#work')}>
-            Work
-          </a>
-          <a
-            href="#logofolio"
-            className="site-nav__link"
-            onClick={(e) => handleAnchor(e, '#logofolio')}
-          >
-            Logofolio
-          </a>
-          <a href="#services" className="site-nav__link" onClick={(e) => handleAnchor(e, '#services')}>
-            Services
-          </a>
-          <a href="#about" className="site-nav__link" onClick={(e) => handleAnchor(e, '#about')}>
-            About
-          </a>
-          <a href="#contact" className="site-nav__link" onClick={(e) => handleAnchor(e, '#contact')}>
-            Contact
-          </a>
+          {navItems.map((item) => (
+            <a
+              key={`${item.label}-${item.target}`}
+              href={item.target}
+              className="site-nav__link"
+              onClick={(e) => handleAnchor(e, item.target)}
+            >
+              {item.label}
+            </a>
+          ))}
         </nav>
 
         <div className="site-header__actions">

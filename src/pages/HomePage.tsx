@@ -1,5 +1,10 @@
-import { DISCIPLINE_ARCHIVES, type ProjectCaseStudy } from '../data/portfolio';
-import type { LogoEntry, SiteSettings } from '../lib/api';
+import { DISCIPLINE_ARCHIVES } from '../data/portfolio';
+import type {
+  DynamicProjectCaseStudy,
+  LogoEntry,
+  SiteSettings,
+  WorkCategory,
+} from '../lib/api';
 import { AboutSection } from '../components/AboutSection';
 import { ContactSection } from '../components/ContactSection';
 import { Hero } from '../components/Hero';
@@ -9,8 +14,11 @@ import { SectionHeading } from '../components/SectionHeading';
 
 interface HomePageProps {
   settings: SiteSettings;
-  projects: ProjectCaseStudy[];
+  categories: WorkCategory[];
+  activeCategorySlug: string;
+  projects: DynamicProjectCaseStudy[];
   logos: LogoEntry[];
+  onSelectCategory: (slug: string) => void;
   onSelectProject: (slug: string) => void;
 }
 
@@ -37,7 +45,17 @@ const SERVICES_LIST = [
   },
 ];
 
-export function HomePage({ settings, projects, logos, onSelectProject }: HomePageProps) {
+export function HomePage({
+  settings,
+  categories,
+  activeCategorySlug,
+  projects,
+  logos,
+  onSelectCategory,
+  onSelectProject,
+}: HomePageProps) {
+  const workCfg = settings.workPageSettings;
+
   const scrollToWork = () => {
     const el = document.querySelector('#work');
     if (el) {
@@ -79,11 +97,46 @@ export function HomePage({ settings, projects, logos, onSelectProject }: HomePag
         <div className="container">
           <SectionHeading
             index="02"
-            label="Selected Work"
-            title="Brand Identity &amp; Campaign Case Studies"
-            subtitle="Verified projects across brand identity, packaging, editorial print, event branding, and social campaigns—filter by discipline or open any case study."
+            label={workCfg?.sectionLabel || 'Selected Work'}
+            title={workCfg?.mainHeading || 'Brand Identity & Campaign Case Studies'}
+            subtitle={
+              workCfg?.supportingDescription ||
+              'Verified projects across brand identity, packaging, editorial print, event branding, and social campaigns—filter by discipline or open any case study.'
+            }
           />
-          <ProjectGrid projects={projects} onSelectProject={onSelectProject} />
+          {workCfg?.introText && (
+            <p className="work-intro-line">{workCfg.introText}</p>
+          )}
+          <ProjectGrid
+            projects={projects}
+            categories={categories}
+            activeCategorySlug={activeCategorySlug}
+            workPageSettings={workCfg}
+            onSelectCategory={onSelectCategory}
+            onSelectProject={onSelectProject}
+          />
+
+          {workCfg?.footerCtaLabel && (
+            <div className="work-footer-cta">
+              <p className="work-footer-cta__heading">
+                {workCfg.footerCtaHeading || 'Have a brand or campaign in mind?'}
+              </p>
+              <a
+                href={workCfg.footerCtaDestination || '#contact'}
+                className="hero__cta"
+                onClick={(e) => {
+                  const dest = workCfg.footerCtaDestination || '#contact';
+                  if (dest.startsWith('#')) {
+                    e.preventDefault();
+                    document.querySelector(dest)?.scrollIntoView({ behavior: 'smooth' });
+                  }
+                }}
+              >
+                <span>{workCfg.footerCtaLabel}</span>
+                <span aria-hidden="true">↗</span>
+              </a>
+            </div>
+          )}
         </div>
       </section>
 

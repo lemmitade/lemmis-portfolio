@@ -17,9 +17,13 @@ const JWT_SECRET = process.env.JWT_SECRET || 'lemmi-portfolio-secret-key-2026';
 const UPLOADS_DIR = process.env.VERCEL
   ? '/tmp/uploads'
   : path.resolve(process.cwd(), 'server', 'uploads');
-fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+try {
+  fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+} catch {
+  // Ignore on read-only serverless environments
+}
 
-app.use(express.json({ limit: '10mb' }));
+app.use(express.json({ limit: '15mb' }));
 app.use('/uploads', express.static(UPLOADS_DIR));
 
 const ALLOWED_MIME = new Set([
@@ -29,6 +33,9 @@ const ALLOWED_MIME = new Set([
   'image/webp',
   'image/svg+xml',
   'application/pdf',
+  'video/mp4',
+  'video/webm',
+  'video/quicktime',
 ]);
 
 const storage = multer.diskStorage({
@@ -41,7 +48,7 @@ const storage = multer.diskStorage({
 
 const upload = multer({
   storage,
-  limits: { fileSize: 25 * 1024 * 1024 },
+  limits: { fileSize: 50 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
     if (ALLOWED_MIME.has(file.mimetype)) {
       cb(null, true);
@@ -69,6 +76,10 @@ function requireAuth(req: AuthRequest, res: Response, next: NextFunction) {
       name: string;
       role: string;
     };
+    if (decoded.role !== 'admin') {
+      res.status(403).json({ error: 'Administrator access required' });
+      return;
+    }
     req.user = decoded;
     next();
   } catch {
@@ -76,17 +87,27 @@ function requireAuth(req: AuthRequest, res: Response, next: NextFunction) {
   }
 }
 
-function parseProjectRow(row: Record<string, unknown>) {
+function parseProjectRow(
+  row: Record<string, unknown>,
+  catMap?: Map<number, Array<{ id: number; slug: string; name: string }>>
+) {
+  const id = Number(row.id);
+  const cats = catMap?.get(id) || [];
   return {
-    id: row.id,
+    id,
     slug: row.slug,
     title: row.title,
     client: row.client,
     category: row.category,
     disciplineTags: JSON.parse((row.discipline_tags as string) || '[]'),
+    categoryIds: cats.map((c) => c.id),
+    categorySlugs: cats.map((c) => c.slug),
     year: row.year,
     role: row.role,
     scope: row.scope,
+    credits: row.credits || '',
+    servicesList: JSON.parse((row.services_list as string) || '[]'),
+    videoPreview: row.video_preview || '',
     accentColor: row.accent_color,
     status: row.status,
     isDraft: row.status !== 'published',
@@ -101,6 +122,25 @@ function parseProjectRow(row: Record<string, unknown>) {
     concept: row.concept,
     identitySystem: JSON.parse((row.identity_system as string) || '{}'),
     gallery: JSON.parse((row.gallery as string) || '[]'),
+    contentBlocks: JSON.parse((row.content_blocks as string) || '[]'),
+    updatedAt: row.updated_at,
+  };
+}
+
+function parseCategoryRow(row: Record<string, unknown>, countMap?: Map<number, number>) {
+  const id = Number(row.id);
+  return {
+    id,
+    slug: row.slug,
+    name: row.name,
+    description: row.description,
+    coverImage: row.cover_image,
+    displayOrder: row.display_order,
+    status: row.status,
+    isAllWork: Boolean(row.is_all_work),
+    seoTitle: row.seo_title,
+    seoDescription: row.seo_description,
+    projectCount: countMap?.get(id) ?? 0,
     updatedAt: row.updated_at,
   };
 }
@@ -126,6 +166,37 @@ function parseLogoRow(row: Record<string, unknown>) {
   };
 }
 
+async function getProjectCategoryMaps(publishedOnly = false) {
+  const joinRes = await pool.query(`
+    SELECT pc.project_id, wc.id AS cat_id, wc.slug, wc.name, p.status AS project_status
+    FROM project_categories pc
+    JOIN work_categories wc ON wc.id = pc.category_id
+    JOIN projects p ON p.id = pc.project_id
+  `);
+  const catMap = new Map<number, Array<{ id: number; slug: string; name: string }>>();
+  const countMap = new Map<number, number>();
+  for (const r of joinRes.rows) {
+    const arr = catMap.get(r.project_id) || [];
+    arr.push({ id: r.cat_id, slug: r.slug, name: r.name });
+    catMap.set(r.project_id, arr);
+    if (!publishedOnly || r.project_status === 'published') {
+      countMap.set(r.cat_id, (countMap.get(r.cat_id) || 0) + 1);
+    }
+  }
+  return { catMap, countMap };
+}
+
+async function syncProjectCategories(projectId: number, categoryIds?: number[]) {
+  if (!Array.isArray(categoryIds)) return;
+  await pool.query('DELETE FROM project_categories WHERE project_id = $1', [projectId]);
+  for (const cid of categoryIds) {
+    await pool.query(
+      'INSERT INTO project_categories (project_id, category_id) VALUES ($1, $2) ON CONFLICT DO NOTHING',
+      [projectId, Number(cid)]
+    );
+  }
+}
+
 async function getAllSettings(): Promise<Record<string, unknown>> {
   const { rows } = await pool.query('SELECT key, value FROM site_settings');
   const out: Record<string, unknown> = {};
@@ -147,15 +218,30 @@ app.get('/api/health', (_req, res) => {
 app.get('/api/public/portfolio', async (_req, res) => {
   try {
     const settings = await getAllSettings();
+    const { catMap, countMap } = await getProjectCategoryMaps(true);
     const projectRes = await pool.query(
       "SELECT * FROM projects WHERE status = 'published' ORDER BY display_order ASC, id ASC"
+    );
+    const catRes = await pool.query(
+      "SELECT * FROM work_categories WHERE status = 'published' ORDER BY display_order ASC, id ASC"
     );
     const logoRes = await pool.query(
       "SELECT * FROM logos WHERE status = 'published' ORDER BY display_order ASC, id ASC"
     );
+
+    const publishedProjects = projectRes.rows.map((r) => parseProjectRow(r, catMap));
+    const categories = catRes.rows.map((r) => {
+      const parsed = parseCategoryRow(r, countMap);
+      if (parsed.isAllWork) {
+        parsed.projectCount = publishedProjects.length;
+      }
+      return parsed;
+    });
+
     res.json({
       settings,
-      projects: projectRes.rows.map(parseProjectRow),
+      categories,
+      projects: publishedProjects,
       logos: logoRes.rows.map(parseLogoRow),
     });
   } catch (err) {
@@ -207,6 +293,7 @@ app.get('/api/admin/dashboard', requireAuth, async (_req, res) => {
     const draftRes = await pool.query(
       "SELECT COUNT(*)::int AS c FROM projects WHERE status != 'published'"
     );
+    const catRes = await pool.query('SELECT COUNT(*)::int AS c FROM work_categories');
     const logoRes = await pool.query('SELECT COUNT(*)::int AS c FROM logos');
     const mediaRes = await pool.query('SELECT COUNT(*)::int AS c FROM media');
     const actRes = await pool.query(
@@ -217,6 +304,7 @@ app.get('/api/admin/dashboard', requireAuth, async (_req, res) => {
       stats: {
         publishedProjects: pubRes.rows[0].c,
         draftProjects: draftRes.rows[0].c,
+        totalCategories: catRes.rows[0].c,
         totalLogos: logoRes.rows[0].c,
         totalMedia: mediaRes.rows[0].c,
       },
@@ -227,12 +315,150 @@ app.get('/api/admin/dashboard', requireAuth, async (_req, res) => {
   }
 });
 
+// ---------------- ADMIN WORK CATEGORIES ----------------
+app.get('/api/admin/categories', requireAuth, async (_req, res) => {
+  const { countMap } = await getProjectCategoryMaps(false);
+  const { rows } = await pool.query(
+    'SELECT * FROM work_categories ORDER BY display_order ASC, id ASC'
+  );
+  const totalProj = (await pool.query('SELECT COUNT(*)::int AS c FROM projects')).rows[0].c;
+  res.json({
+    categories: rows.map((r) => {
+      const c = parseCategoryRow(r, countMap);
+      if (c.isAllWork) c.projectCount = totalProj;
+      return c;
+    }),
+  });
+});
+
+app.post('/api/admin/categories', requireAuth, async (req, res) => {
+  try {
+    const b = req.body || {};
+    const name = String(b.name || 'NEW CATEGORY').trim();
+    const slug = (
+      b.slug ||
+      name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/(^-|-$)/g, '')
+    ).trim();
+    const maxRes = await pool.query(
+      'SELECT COALESCE(MAX(display_order), 0)::int AS m FROM work_categories'
+    );
+    const { rows } = await pool.query(
+      `INSERT INTO work_categories (
+        slug, name, description, cover_image, display_order, status, is_all_work, seo_title, seo_description
+      ) VALUES ($1,$2,$3,$4,$5,$6,FALSE,$7,$8) RETURNING *`,
+      [
+        slug,
+        name,
+        b.description || '',
+        b.coverImage || '',
+        b.displayOrder ?? maxRes.rows[0].m + 1,
+        b.status || 'published',
+        b.seoTitle || `${name} — LEMMI®`,
+        b.seoDescription || b.description || '',
+      ]
+    );
+    await logActivity('Created', 'category', name);
+    res.status(201).json({ category: parseCategoryRow(rows[0]) });
+  } catch (err) {
+    res.status(500).json({ error: String(err) });
+  }
+});
+
+app.put('/api/admin/categories/:id', requireAuth, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const exRes = await pool.query('SELECT * FROM work_categories WHERE id = $1', [id]);
+    const existing = exRes.rows[0];
+    if (!existing) {
+      res.status(404).json({ error: 'Category not found' });
+      return;
+    }
+    const b = req.body || {};
+    const { rows } = await pool.query(
+      `UPDATE work_categories SET
+        slug = $1, name = $2, description = $3, cover_image = $4,
+        display_order = $5, status = $6, seo_title = $7, seo_description = $8,
+        updated_at = NOW()
+      WHERE id = $9 RETURNING *`,
+      [
+        b.slug ?? existing.slug,
+        b.name ?? existing.name,
+        b.description ?? existing.description,
+        b.coverImage ?? existing.cover_image,
+        b.displayOrder ?? existing.display_order,
+        b.status ?? existing.status,
+        b.seoTitle ?? existing.seo_title,
+        b.seoDescription ?? existing.seo_description,
+        id,
+      ]
+    );
+    await logActivity('Updated', 'category', (b.name ?? existing.name) as string);
+    res.json({ category: parseCategoryRow(rows[0]) });
+  } catch (err) {
+    res.status(500).json({ error: String(err) });
+  }
+});
+
+app.delete('/api/admin/categories/:id', requireAuth, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const exRes = await pool.query('SELECT * FROM work_categories WHERE id = $1', [id]);
+    const existing = exRes.rows[0];
+    if (!existing) {
+      res.status(404).json({ error: 'Category not found' });
+      return;
+    }
+    if (existing.is_all_work) {
+      res.status(400).json({ error: 'Cannot delete the primary ALL WORK category' });
+      return;
+    }
+    const reassignTo = req.query.reassignTo ? Number(req.query.reassignTo) : null;
+    if (reassignTo && reassignTo !== id) {
+      const affected = await pool.query(
+        'SELECT project_id FROM project_categories WHERE category_id = $1',
+        [id]
+      );
+      for (const r of affected.rows) {
+        await pool.query(
+          'INSERT INTO project_categories (project_id, category_id) VALUES ($1, $2) ON CONFLICT DO NOTHING',
+          [r.project_id, reassignTo]
+        );
+      }
+    }
+    await pool.query('DELETE FROM work_categories WHERE id = $1', [id]);
+    await logActivity('Deleted', 'category', existing.name);
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: String(err) });
+  }
+});
+
+app.post('/api/admin/categories/reorder', requireAuth, async (req, res) => {
+  const { orderedIds } = req.body || {};
+  if (!Array.isArray(orderedIds)) {
+    res.status(400).json({ error: 'orderedIds array required' });
+    return;
+  }
+  for (let i = 0; i < orderedIds.length; i++) {
+    await pool.query('UPDATE work_categories SET display_order = $1 WHERE id = $2', [
+      i + 1,
+      orderedIds[i],
+    ]);
+  }
+  await logActivity('Reordered', 'category', `${orderedIds.length} categories`);
+  res.json({ ok: true });
+});
+
 // ---------------- ADMIN PROJECTS ----------------
 app.get('/api/admin/projects', requireAuth, async (_req, res) => {
+  const { catMap } = await getProjectCategoryMaps(false);
   const { rows } = await pool.query(
     'SELECT * FROM projects ORDER BY display_order ASC, id ASC'
   );
-  res.json({ projects: rows.map(parseProjectRow) });
+  res.json({ projects: rows.map((r) => parseProjectRow(r, catMap)) });
 });
 
 app.post('/api/admin/projects', requireAuth, async (req, res) => {
@@ -255,10 +481,11 @@ app.post('/api/admin/projects', requireAuth, async (req, res) => {
     const { rows } = await pool.query(
       `INSERT INTO projects (
         slug, title, client, category, discipline_tags, year, role, scope,
+        credits, services_list, video_preview,
         accent_color, status, featured, display_order, short_descriptor,
         cover_image, cover_alt, background, challenge, strategy, concept,
-        identity_system, gallery
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)
+        identity_system, gallery, content_blocks
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25)
       RETURNING *`,
       [
         slug,
@@ -269,6 +496,9 @@ app.post('/api/admin/projects', requireAuth, async (req, res) => {
         b.year || String(new Date().getFullYear()),
         b.role || 'Brand Designer',
         b.scope || '',
+        b.credits || '',
+        JSON.stringify(b.servicesList || []),
+        b.videoPreview || '',
         b.accentColor || '#111110',
         b.status || 'draft',
         Boolean(b.featured),
@@ -282,11 +512,15 @@ app.post('/api/admin/projects', requireAuth, async (req, res) => {
         b.concept || '',
         JSON.stringify(b.identitySystem || { colors: [], typography: [] }),
         JSON.stringify(b.gallery || []),
+        JSON.stringify(b.contentBlocks || []),
       ]
     );
 
+    const createdId = rows[0].id as number;
+    await syncProjectCategories(createdId, b.categoryIds);
+    const { catMap } = await getProjectCategoryMaps(false);
     await logActivity('Created', 'project', b.title || slug);
-    res.status(201).json({ project: parseProjectRow(rows[0]) });
+    res.status(201).json({ project: parseProjectRow(rows[0], catMap) });
   } catch (err) {
     res.status(500).json({ error: String(err) });
   }
@@ -305,11 +539,12 @@ app.put('/api/admin/projects/:id', requireAuth, async (req, res) => {
     const { rows } = await pool.query(
       `UPDATE projects SET
         title = $1, client = $2, category = $3, discipline_tags = $4, year = $5,
-        role = $6, scope = $7, accent_color = $8, status = $9, featured = $10,
-        display_order = $11, short_descriptor = $12, cover_image = $13, cover_alt = $14,
-        background = $15, challenge = $16, strategy = $17, concept = $18,
-        identity_system = $19, gallery = $20, updated_at = NOW()
-      WHERE id = $21 RETURNING *`,
+        role = $6, scope = $7, credits = $8, services_list = $9, video_preview = $10,
+        accent_color = $11, status = $12, featured = $13,
+        display_order = $14, short_descriptor = $15, cover_image = $16, cover_alt = $17,
+        background = $18, challenge = $19, strategy = $20, concept = $21,
+        identity_system = $22, gallery = $23, content_blocks = $24, updated_at = NOW()
+      WHERE id = $25 RETURNING *`,
       [
         b.title ?? existing.title,
         b.client ?? existing.client,
@@ -318,6 +553,9 @@ app.put('/api/admin/projects/:id', requireAuth, async (req, res) => {
         b.year ?? existing.year,
         b.role ?? existing.role,
         b.scope ?? existing.scope,
+        b.credits ?? existing.credits,
+        b.servicesList ? JSON.stringify(b.servicesList) : existing.services_list,
+        b.videoPreview ?? existing.video_preview,
         b.accentColor ?? existing.accent_color,
         b.status ?? existing.status,
         b.featured !== undefined ? Boolean(b.featured) : existing.featured,
@@ -331,11 +569,79 @@ app.put('/api/admin/projects/:id', requireAuth, async (req, res) => {
         b.concept ?? existing.concept,
         b.identitySystem ? JSON.stringify(b.identitySystem) : existing.identity_system,
         b.gallery ? JSON.stringify(b.gallery) : existing.gallery,
+        b.contentBlocks ? JSON.stringify(b.contentBlocks) : existing.content_blocks,
         id,
       ]
     );
+    await syncProjectCategories(id, b.categoryIds);
+    const { catMap } = await getProjectCategoryMaps(false);
     await logActivity('Updated', 'project', (b.title ?? existing.title) as string);
-    res.json({ project: parseProjectRow(rows[0]) });
+    res.json({ project: parseProjectRow(rows[0], catMap) });
+  } catch (err) {
+    res.status(500).json({ error: String(err) });
+  }
+});
+
+app.post('/api/admin/projects/:id/duplicate', requireAuth, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const exRes = await pool.query('SELECT * FROM projects WHERE id = $1', [id]);
+    const ex = exRes.rows[0];
+    if (!ex) {
+      res.status(404).json({ error: 'Project not found' });
+      return;
+    }
+    const newSlug = `${ex.slug}-copy-${Date.now().toString().slice(-4)}`;
+    const maxRes = await pool.query(
+      'SELECT COALESCE(MAX(display_order), 0)::int AS m FROM projects'
+    );
+    const { rows } = await pool.query(
+      `INSERT INTO projects (
+        slug, title, client, category, discipline_tags, year, role, scope,
+        credits, services_list, video_preview,
+        accent_color, status, featured, display_order, short_descriptor,
+        cover_image, cover_alt, background, challenge, strategy, concept,
+        identity_system, gallery, content_blocks
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'draft',FALSE,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)
+      RETURNING *`,
+      [
+        newSlug,
+        `${ex.title} (Copy)`,
+        ex.client,
+        ex.category,
+        ex.discipline_tags,
+        ex.year,
+        ex.role,
+        ex.scope,
+        ex.credits || '',
+        ex.services_list || '[]',
+        ex.video_preview || '',
+        ex.accent_color,
+        maxRes.rows[0].m + 1,
+        ex.short_descriptor,
+        ex.cover_image,
+        ex.cover_alt,
+        ex.background,
+        ex.challenge,
+        ex.strategy,
+        ex.concept,
+        ex.identity_system,
+        ex.gallery,
+        ex.content_blocks,
+      ]
+    );
+    const copyId = rows[0].id as number;
+    const catLinks = await pool.query(
+      'SELECT category_id FROM project_categories WHERE project_id = $1',
+      [id]
+    );
+    await syncProjectCategories(
+      copyId,
+      catLinks.rows.map((r) => r.category_id as number)
+    );
+    const { catMap } = await getProjectCategoryMaps(false);
+    await logActivity('Duplicated', 'project', `${ex.title} (Copy)`);
+    res.status(201).json({ project: parseProjectRow(rows[0], catMap) });
   } catch (err) {
     res.status(500).json({ error: String(err) });
   }
@@ -498,7 +804,8 @@ app.get('/api/admin/media', requireAuth, async (req, res) => {
     filtered = filtered.filter((r) => r.project_slug === project);
   }
   if (q) {
-    filtered = filtered.filter((r) =>
+    filtered = filtered.filter(
+      (r) =>
         String(r.original_name).toLowerCase().includes(q) ||
         String(r.alt_text).toLowerCase().includes(q) ||
         String(r.description).toLowerCase().includes(q)

@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import { PROJECTS, SITE_META, type ProjectCaseStudy } from './data/portfolio';
+import { PROJECTS, SITE_META } from './data/portfolio';
 import {
   mapApiProjectToCaseStudy,
   type AdminProjectRecord,
+  type DynamicProjectCaseStudy,
   type LogoEntry,
   type SiteSettings,
+  type WorkCategory,
 } from './lib/api';
 import { SiteFooter } from './components/SiteFooter';
 import { SiteHeader } from './components/SiteHeader';
@@ -41,15 +43,18 @@ const DEFAULT_SETTINGS: SiteSettings = {
 };
 
 function getRouteFromLocation(): {
-  mode: 'home' | 'project' | 'admin' | 'admin-logofolio';
+  mode: 'home' | 'category' | 'project' | 'admin' | 'admin-logofolio';
   slug: string | null;
 } {
   const path = window.location.pathname;
   if (path === '/admin/logofolio') {
     return { mode: 'admin-logofolio', slug: null };
   }
-  if (path === '/admin') {
+  if (path.startsWith('/admin')) {
     return { mode: 'admin', slug: null };
+  }
+  if (path.startsWith('/work/')) {
+    return { mode: 'category', slug: path.replace('/work/', '').trim() || 'all-work' };
   }
   if (path.startsWith('/project/')) {
     return { mode: 'project', slug: path.replace('/project/', '').trim() || null };
@@ -64,7 +69,8 @@ function getRouteFromLocation(): {
 export function App() {
   const [route, setRoute] = useState(getRouteFromLocation);
   const [settings, setSettings] = useState<SiteSettings>(DEFAULT_SETTINGS);
-  const [projects, setProjects] = useState<ProjectCaseStudy[]>(PROJECTS);
+  const [categories, setCategories] = useState<WorkCategory[]>([]);
+  const [projects, setProjects] = useState<DynamicProjectCaseStudy[]>(PROJECTS);
   const [logos, setLogos] = useState<LogoEntry[]>([]);
 
   const loadPublicPortfolio = useCallback(async () => {
@@ -73,14 +79,15 @@ export function App() {
       if (!res.ok) return;
       const data = (await res.json()) as {
         settings?: Partial<SiteSettings>;
+        categories?: WorkCategory[];
         projects?: AdminProjectRecord[];
         logos?: LogoEntry[];
       };
       if (data.settings) {
         setSettings((prev) => ({ ...prev, ...data.settings }));
-        if (data.settings.seoTitle) {
-          document.title = data.settings.seoTitle;
-        }
+      }
+      if (Array.isArray(data.categories)) {
+        setCategories(data.categories);
       }
       if (Array.isArray(data.projects)) {
         setProjects(data.projects.map(mapApiProjectToCaseStudy));
@@ -89,7 +96,7 @@ export function App() {
         setLogos(data.logos);
       }
     } catch {
-      // Graceful fallback to static data if API is offline
+      // Graceful fallback
     }
   }, []);
 
@@ -107,10 +114,39 @@ export function App() {
     };
   }, []);
 
+  // Scroll to #work if landing directly on /work/:slug
+  useEffect(() => {
+    if (route.mode === 'category') {
+      requestAnimationFrame(() => {
+        document.querySelector('#work')?.scrollIntoView({ behavior: 'smooth' });
+      });
+    }
+  }, [route.mode, route.slug]);
+
+  // Dynamic SEO title & description
+  useEffect(() => {
+    if (route.mode === 'category' && route.slug) {
+      const cat = categories.find((c) => c.slug === route.slug);
+      if (cat?.seoTitle) {
+        document.title = cat.seoTitle;
+        return;
+      }
+    }
+    if (settings.seoTitle) {
+      document.title = settings.seoTitle;
+    }
+  }, [route.mode, route.slug, categories, settings.seoTitle]);
+
   const navigateHome = () => {
     window.history.pushState({}, '', '/');
     setRoute({ mode: 'home', slug: null });
     window.scrollTo({ top: 0, behavior: 'auto' });
+  };
+
+  const navigateToCategory = (slug: string) => {
+    const targetUrl = slug === 'all-work' ? '/' : `/work/${slug}`;
+    window.history.pushState({}, '', targetUrl);
+    setRoute({ mode: 'category', slug });
   };
 
   const navigateToProject = (slug: string) => {
@@ -140,6 +176,9 @@ export function App() {
       ? projects[activeIndex + 1]
       : undefined;
 
+  const activeCategorySlug =
+    route.mode === 'category' && route.slug ? route.slug : 'all-work';
+
   return (
     <>
       <a href="#main-content" className="skip-link">
@@ -158,8 +197,11 @@ export function App() {
         ) : (
           <HomePage
             settings={settings}
+            categories={categories}
+            activeCategorySlug={activeCategorySlug}
             projects={projects}
             logos={logos}
+            onSelectCategory={navigateToCategory}
             onSelectProject={navigateToProject}
           />
         )}

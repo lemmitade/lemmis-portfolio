@@ -14,15 +14,211 @@ if (!DATABASE_URL) {
 
 export const pool = new Pool({
   connectionString: DATABASE_URL,
-  ssl: DATABASE_URL && !DATABASE_URL.includes('localhost')
-    ? { rejectUnauthorized: false }
-    : undefined,
+  ssl:
+    DATABASE_URL && !DATABASE_URL.includes('localhost')
+      ? { rejectUnauthorized: false }
+      : undefined,
 });
 
 const UPLOADS_DIR = process.env.VERCEL
   ? '/tmp/uploads'
   : path.resolve(process.cwd(), 'server', 'uploads');
-fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+try {
+  fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+} catch {
+  // Ignore on read-only serverless environments
+}
+
+export const DEFAULT_WORK_CATEGORIES = [
+  {
+    slug: 'all-work',
+    name: 'ALL WORK',
+    description:
+      'Complete archive of published brand identities, campaigns, packaging, editorial publications, and digital experiences.',
+    cover_image: '/images/projects/bekur-general-trading/mockups/mockup_01.jpg',
+    is_all_work: true,
+    seo_title: 'All Work — LEMMI® Brand Designer',
+    seo_description: 'Explore all published brand identity, packaging, editorial, and campaign projects by Lemmi.',
+  },
+  {
+    slug: 'brand-identity',
+    name: 'BRAND IDENTITY',
+    description:
+      'Strategic logo systems, monograms, brand guidelines, and cohesive corporate identities.',
+    cover_image: '/images/projects/bekur-general-trading/hero.png',
+    is_all_work: false,
+    seo_title: 'Brand Identity — LEMMI®',
+    seo_description: 'Brand identity systems, guidelines, and logo design by Lemmi.',
+  },
+  {
+    slug: 'campaigns',
+    name: 'CAMPAIGNS',
+    description:
+      'Integrated marketing campaigns, product launches, and event activations built for audience engagement.',
+    cover_image: '/images/projects/pizzahut-et/hero.png',
+    is_all_work: false,
+    seo_title: 'Campaigns — LEMMI®',
+    seo_description: 'Marketing campaigns and event brand activations by Lemmi.',
+  },
+  {
+    slug: 'social-media',
+    name: 'SOCIAL MEDIA',
+    description:
+      'Scroll-stopping social media systems, seasonal storytelling, and digital content series.',
+    cover_image: '/images/projects/enku-coffee/social.png',
+    is_all_work: false,
+    seo_title: 'Social Media — LEMMI®',
+    seo_description: 'Social media design and digital campaign content by Lemmi.',
+  },
+  {
+    slug: 'packaging',
+    name: 'PACKAGING',
+    description:
+      'Tactile retail packaging, coffee pouches, structural dielines, and print-ready product systems.',
+    cover_image: '/images/projects/giftycof/mockups/mockup_02.jpg',
+    is_all_work: false,
+    seo_title: 'Packaging Design — LEMMI®',
+    seo_description: 'Product packaging and structural design by Lemmi.',
+  },
+  {
+    slug: 'editorial-design',
+    name: 'EDITORIAL DESIGN',
+    description:
+      'Company profiles, multi-page corporate magazines, notebooks, and print collateral.',
+    cover_image: '/images/projects/global-bank-birtuagar/hero.png',
+    is_all_work: false,
+    seo_title: 'Editorial Design — LEMMI®',
+    seo_description: 'Editorial publications, company profiles, and print design by Lemmi.',
+  },
+  {
+    slug: 'motion-and-digital',
+    name: 'MOTION & DIGITAL',
+    description:
+      'Digital brand experiences, interactive campaign assets, and motion-ready visual systems.',
+    cover_image: '/images/projects/logofolio/hero.png',
+    is_all_work: false,
+    seo_title: 'Motion & Digital — LEMMI®',
+    seo_description: 'Digital design and interactive brand systems by Lemmi.',
+  },
+];
+
+export const DEFAULT_WORK_PAGE_SETTINGS = {
+  mainHeading: 'Brand Identity & Campaign Case Studies',
+  supportingDescription:
+    'Verified projects across brand identity, packaging, editorial print, event branding, and social campaigns—filter by discipline or open any case study.',
+  introText: 'Selected Works & Independent Disciplines',
+  sectionLabel: 'Selected Work',
+  gridLayout: 'editorial',
+  emptyStateMessage: 'No published projects in this category yet. Check back soon or explore All Work.',
+  footerCtaHeading: 'Have a brand or campaign in mind?',
+  footerCtaLabel: 'Start a Project',
+  footerCtaDestination: '#contact',
+  accentColor: '#111110',
+  backgroundTone: '#f6f4ef',
+};
+
+function mapProjectToCategorySlugs(slug: string, category: string, tags: string[]): string[] {
+  const joined = `${slug} ${category} ${tags.join(' ')}`.toLowerCase();
+  const matched = new Set<string>();
+  if (joined.includes('brand') || joined.includes('logo') || joined.includes('bekur') || joined.includes('enku') || joined.includes('giftycof')) {
+    matched.add('brand-identity');
+  }
+  if (joined.includes('campaign') || joined.includes('event') || joined.includes('pizzahut') || joined.includes('coldstone') || joined.includes('long-tea') || joined.includes('radbest')) {
+    matched.add('campaigns');
+  }
+  if (joined.includes('social') || joined.includes('golden-tulip') || joined.includes('lewis') || joined.includes('enku') || joined.includes('gm-furniture')) {
+    matched.add('social-media');
+  }
+  if (joined.includes('packaging') || joined.includes('giftycof')) {
+    matched.add('packaging');
+  }
+  if (joined.includes('editorial') || joined.includes('profile') || joined.includes('publication') || joined.includes('global-bank') || joined.includes('gm-furniture') || joined.includes('bekur')) {
+    matched.add('editorial-design');
+  }
+  if (joined.includes('digital') || joined.includes('motion')) {
+    matched.add('motion-and-digital');
+  }
+  if (matched.size === 0) matched.add('brand-identity');
+  return Array.from(matched);
+}
+
+function buildInitialContentBlocks(p: {
+  slug: string;
+  title: string;
+  short_descriptor?: string;
+  cover_image?: string;
+  background?: string;
+  challenge?: string;
+  strategy?: string;
+  concept?: string;
+  identity_system?: string;
+  gallery?: string;
+}) {
+  const blocks: Array<Record<string, unknown>> = [];
+  let idx = 1;
+  const nextId = () => `blk_${p.slug}_${idx++}`;
+
+  if (p.background) {
+    blocks.push({
+      id: nextId(),
+      type: 'project-introduction',
+      title: 'Brand Background',
+      body: p.background,
+    });
+  }
+  if (p.challenge) {
+    blocks.push({
+      id: nextId(),
+      type: 'challenge',
+      title: 'Challenge & Objectives',
+      body: p.challenge,
+    });
+  }
+  if (p.strategy) {
+    blocks.push({
+      id: nextId(),
+      type: 'creative-strategy',
+      title: 'Creative Strategy',
+      body: p.strategy,
+    });
+  }
+  if (p.concept) {
+    blocks.push({
+      id: nextId(),
+      type: 'concept-development',
+      title: 'Concept & Visual Direction',
+      body: p.concept,
+    });
+  }
+  const idSys = JSON.parse(p.identity_system || '{}');
+  if (idSys?.colors?.length) {
+    blocks.push({
+      id: nextId(),
+      type: 'color-palette',
+      title: 'Color Palette',
+      meta: idSys.colors,
+    });
+  }
+  if (idSys?.typography?.length) {
+    blocks.push({
+      id: nextId(),
+      type: 'typography',
+      title: 'Typography System',
+      body: idSys.clearSpaceNote || '',
+      meta: idSys.typography,
+    });
+  }
+  const gal = JSON.parse(p.gallery || '[]');
+  if (Array.isArray(gal) && gal.length > 0) {
+    blocks.push({
+      id: nextId(),
+      type: 'image-gallery',
+      title: 'Brand Applications & Mockups',
+      gallery: gal,
+    });
+  }
+  return blocks;
+}
 
 export async function initDatabase() {
   if (!DATABASE_URL) {
@@ -44,6 +240,20 @@ export async function initDatabase() {
     CREATE TABLE IF NOT EXISTS site_settings (
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS work_categories (
+      id SERIAL PRIMARY KEY,
+      slug TEXT UNIQUE NOT NULL,
+      name TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      cover_image TEXT NOT NULL DEFAULT '',
+      display_order INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'published',
+      is_all_work BOOLEAN NOT NULL DEFAULT FALSE,
+      seo_title TEXT NOT NULL DEFAULT '',
+      seo_description TEXT NOT NULL DEFAULT '',
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
     CREATE TABLE IF NOT EXISTS projects (
@@ -70,6 +280,17 @@ export async function initDatabase() {
       identity_system TEXT NOT NULL DEFAULT '{}',
       gallery TEXT NOT NULL DEFAULT '[]',
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    ALTER TABLE projects ADD COLUMN IF NOT EXISTS credits TEXT NOT NULL DEFAULT '';
+    ALTER TABLE projects ADD COLUMN IF NOT EXISTS services_list TEXT NOT NULL DEFAULT '[]';
+    ALTER TABLE projects ADD COLUMN IF NOT EXISTS video_preview TEXT NOT NULL DEFAULT '';
+    ALTER TABLE projects ADD COLUMN IF NOT EXISTS content_blocks TEXT NOT NULL DEFAULT '[]';
+
+    CREATE TABLE IF NOT EXISTS project_categories (
+      project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      category_id INTEGER NOT NULL REFERENCES work_categories(id) ON DELETE CASCADE,
+      PRIMARY KEY (project_id, category_id)
     );
 
     CREATE TABLE IF NOT EXISTS logos (
@@ -132,7 +353,7 @@ export async function initDatabase() {
     ]);
   }
 
-  // Seed settings if empty
+  // Seed settings if empty + ensure workPageSettings & navigationItems exist
   const settingsRes = await pool.query('SELECT COUNT(*)::int AS c FROM site_settings');
   if (settingsRes.rows[0].c === 0) {
     const defaultSettings = {
@@ -162,6 +383,14 @@ export async function initDatabase() {
       seoTitle: 'LEMMI. — Brand Designer & Creative Strategist',
       seoDescription:
         'Personal brand design portfolio of Lemmi Tadesse: brand identity systems, packaging, editorial print, art direction, and campaign design.',
+      workPageSettings: DEFAULT_WORK_PAGE_SETTINGS,
+      navigationItems: [
+        { label: 'Work', target: '#work' },
+        { label: 'Logofolio', target: '#logofolio' },
+        { label: 'Services', target: '#services' },
+        { label: 'About', target: '#about' },
+        { label: 'Contact', target: '#contact' },
+      ],
     };
     for (const [k, v] of Object.entries(defaultSettings)) {
       await pool.query(
@@ -169,9 +398,50 @@ export async function initDatabase() {
         [k, JSON.stringify(v)]
       );
     }
+  } else {
+    await pool.query(
+      'INSERT INTO site_settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING',
+      ['workPageSettings', JSON.stringify(DEFAULT_WORK_PAGE_SETTINGS)]
+    );
+    await pool.query(
+      'INSERT INTO site_settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING',
+      [
+        'navigationItems',
+        JSON.stringify([
+          { label: 'Work', target: '#work' },
+          { label: 'Logofolio', target: '#logofolio' },
+          { label: 'Services', target: '#services' },
+          { label: 'About', target: '#about' },
+          { label: 'Contact', target: '#contact' },
+        ]),
+      ]
+    );
   }
 
-  // Seed projects if empty (including any mockups in public/images/projects/<slug>/mockups)
+  // Seed work_categories if empty
+  const catRes = await pool.query('SELECT COUNT(*)::int AS c FROM work_categories');
+  if (catRes.rows[0].c === 0) {
+    for (let i = 0; i < DEFAULT_WORK_CATEGORIES.length; i++) {
+      const c = DEFAULT_WORK_CATEGORIES[i];
+      await pool.query(
+        `INSERT INTO work_categories (
+          slug, name, description, cover_image, display_order, status, is_all_work, seo_title, seo_description
+        ) VALUES ($1,$2,$3,$4,$5,'published',$6,$7,$8) ON CONFLICT (slug) DO NOTHING`,
+        [
+          c.slug,
+          c.name,
+          c.description,
+          c.cover_image,
+          i + 1,
+          c.is_all_work,
+          c.seo_title,
+          c.seo_description,
+        ]
+      );
+    }
+  }
+
+  // Seed projects if empty
   const projRes = await pool.query('SELECT COUNT(*)::int AS c FROM projects');
   if (projRes.rows[0].c === 0) {
     const coverOverrides: Record<string, string> = {
@@ -216,13 +486,26 @@ export async function initDatabase() {
       const galleryItems = [...mockupItems, ...baseGallery];
       const coverImg = coverOverrides[p.slug] || p.coverMedia?.src || '';
 
+      const blocks = buildInitialContentBlocks({
+        slug: p.slug,
+        title: p.title,
+        short_descriptor: p.shortDescriptor,
+        cover_image: coverImg,
+        background: p.background || '',
+        challenge: p.challenge,
+        strategy: p.strategy || '',
+        concept: p.concept,
+        identity_system: JSON.stringify(p.identitySystem || {}),
+        gallery: JSON.stringify(galleryItems),
+      });
+
       await pool.query(
         `INSERT INTO projects (
           slug, title, client, category, discipline_tags, year, role, scope,
           accent_color, status, featured, display_order, short_descriptor,
           cover_image, cover_alt, background, challenge, strategy, concept,
-          identity_system, gallery
-        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)`,
+          identity_system, gallery, content_blocks
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)`,
         [
           p.slug,
           p.title,
@@ -245,8 +528,42 @@ export async function initDatabase() {
           p.concept,
           JSON.stringify(p.identitySystem || {}),
           JSON.stringify(galleryItems),
+          JSON.stringify(blocks),
         ]
       );
+    }
+  }
+
+  // Migrate existing projects -> project_categories & content_blocks if empty
+  const pcRes = await pool.query('SELECT COUNT(*)::int AS c FROM project_categories');
+  if (pcRes.rows[0].c === 0) {
+    const cats = (await pool.query('SELECT id, slug FROM work_categories')).rows as Array<{
+      id: number;
+      slug: string;
+    }>;
+    const catBySlug = new Map(cats.map((c) => [c.slug, c.id]));
+    const allProjs = (await pool.query('SELECT * FROM projects')).rows;
+
+    for (const p of allProjs) {
+      const tags = JSON.parse((p.discipline_tags as string) || '[]') as string[];
+      const slugs = mapProjectToCategorySlugs(p.slug, p.category, tags);
+      for (const s of slugs) {
+        const cid = catBySlug.get(s);
+        if (cid) {
+          await pool.query(
+            'INSERT INTO project_categories (project_id, category_id) VALUES ($1, $2) ON CONFLICT DO NOTHING',
+            [p.id, cid]
+          );
+        }
+      }
+      const existingBlocks = JSON.parse((p.content_blocks as string) || '[]');
+      if (!Array.isArray(existingBlocks) || existingBlocks.length === 0) {
+        const blocks = buildInitialContentBlocks(p);
+        await pool.query('UPDATE projects SET content_blocks = $1 WHERE id = $2', [
+          JSON.stringify(blocks),
+          p.id,
+        ]);
+      }
     }
   }
 
