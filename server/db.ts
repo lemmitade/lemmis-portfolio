@@ -463,6 +463,7 @@ export async function initDatabase() {
       'gm-furniture': '/images/projects/gm-furniture/mockups/mockup_01.jpg',
       'golden-tulip': '/images/projects/golden-tulip/social-grid.jpg',
       lewis: '/images/projects/lewis/social-grid.jpg',
+      radbest: '/images/projects/radbest/social-grid.jpg',
     };
 
     for (let idx = 0; idx < PROJECTS.length; idx++) {
@@ -714,7 +715,9 @@ export async function initDatabase() {
       }>;
       const filteredBlocks = blocks.filter((b) => b.type !== 'image-gallery');
       await pool.query(
-        "UPDATE projects SET gallery = '[]', content_blocks = $1 WHERE id = $2",
+        emptySlug === 'radbest'
+          ? "UPDATE projects SET cover_image = '/images/projects/radbest/social-grid.jpg', gallery = '[]', content_blocks = $1 WHERE id = $2"
+          : "UPDATE projects SET gallery = '[]', content_blocks = $1 WHERE id = $2",
         [JSON.stringify(filteredBlocks), emptyRow.rows[0].id]
       );
     }

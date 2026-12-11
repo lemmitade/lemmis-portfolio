@@ -1258,7 +1258,7 @@ export const PROJECTS: ProjectCaseStudy[] = [
     shortDescriptor:
       'Product and seasonal social media campaign series ("Feel the Quality", Adwa, New Year) designed for Radbest.',
     coverMedia: {
-      src: '/images/projects/radbest/hero.png',
+      src: '/images/projects/radbest/social-grid.jpg',
       alt: 'Radbest social media campaign smartphone and grid mockup',
       slotTitle: 'Brand Social Campaign',
       slotHint: 'Generated from social media/radbest/',
@@ -1272,7 +1272,7 @@ export const PROJECTS: ProjectCaseStudy[] = [
       'Structured blue-and-white graphic framing with clear product messaging and bold seasonal visuals.',
     identitySystem: {
       primaryLogo: {
-        src: '/images/projects/radbest/hero.png',
+        src: '/images/projects/radbest/social-grid.jpg',
         alt: 'Radbest social campaign',
         slotTitle: 'Smartphone & Campaign Grid',
         slotHint: '12 campaign assets',
@@ -1281,7 +1281,7 @@ export const PROJECTS: ProjectCaseStudy[] = [
         isMockup: true,
       },
       secondaryLogo: {
-        src: '/images/projects/radbest/hero.png',
+        src: '/images/projects/radbest/social-grid.jpg',
         alt: 'Radbest campaign series',
         slotTitle: 'Monthly Content Series',
         slotHint: 'July – Dec & New Year',
@@ -1302,7 +1302,7 @@ export const PROJECTS: ProjectCaseStudy[] = [
         },
       ],
       graphicElements: {
-        src: '/images/projects/radbest/hero.png',
+        src: '/images/projects/radbest/social-grid.jpg',
         alt: 'Radbest campaign overview',
         slotTitle: 'Campaign Visuals',
         slotHint: '12 social assets',
