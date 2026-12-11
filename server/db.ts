@@ -635,22 +635,71 @@ export async function initDatabase() {
     );
   }
 
-  // Ensure gm-furniture and logofolio case studies do not show redundant gallery mockups
-  for (const slugToClean of ['logofolio', 'gm-furniture']) {
-    const cleanRow = await pool.query(
-      'SELECT id, content_blocks FROM projects WHERE slug = $1',
-      [slugToClean]
+  // Keep logofolio gallery empty, and populate gm-furniture with the 4 uploaded mockups
+  const logofolioRow = await pool.query(
+    "SELECT id, content_blocks FROM projects WHERE slug = 'logofolio'"
+  );
+  if (logofolioRow.rows[0]) {
+    const blocks = JSON.parse((logofolioRow.rows[0].content_blocks as string) || '[]') as Array<{
+      type?: string;
+    }>;
+    const filteredBlocks = blocks.filter((b) => b.type !== 'image-gallery');
+    await pool.query(
+      "UPDATE projects SET gallery = '[]', content_blocks = $1 WHERE id = $2",
+      [JSON.stringify(filteredBlocks), logofolioRow.rows[0].id]
     );
-    if (cleanRow.rows[0]) {
-      const blocks = JSON.parse((cleanRow.rows[0].content_blocks as string) || '[]') as Array<{
+  }
+
+  const gmRow = await pool.query(
+    "SELECT id, content_blocks FROM projects WHERE slug = 'gm-furniture'"
+  );
+  if (gmRow.rows[0]) {
+    const gmGallery = [
+      {
+        url: '/images/projects/gm-furniture/mockups/mockup_01.jpg',
+        alt: 'GM Furniture Instagram carousel and social media grid mockup',
+        slotTitle: 'Social Media Campaign Grid',
+        aspect: '4x3',
+        isMockup: true,
+      },
+      {
+        url: '/images/projects/gm-furniture/mockups/mockup_02.jpg',
+        alt: 'GM Furniture Live Simple crimson hardcover notebook mockup',
+        slotTitle: '"Live Simple." Branded Notebook',
+        aspect: '4x3',
+        isMockup: true,
+      },
+      {
+        url: '/images/projects/gm-furniture/mockups/mockup_03.png',
+        alt: 'GM Furniture 2024 Company Profile booklet mockup',
+        slotTitle: '2024 Company Profile Booklet',
+        aspect: '4x3',
+        isMockup: true,
+      },
+      {
+        url: '/images/projects/gm-furniture/mockups/mockup_04.jpg',
+        alt: 'GM Furniture Merry Christmas postcard and Job Fair leaflet mockup',
+        slotTitle: 'Holiday Card & Job Fair Leaflet',
+        aspect: '4x3',
+        isMockup: true,
+      },
+    ];
+    const blocks = (
+      JSON.parse((gmRow.rows[0].content_blocks as string) || '[]') as Array<{
         type?: string;
-      }>;
-      const filteredBlocks = blocks.filter((b) => b.type !== 'image-gallery');
-      await pool.query(
-        "UPDATE projects SET gallery = '[]', content_blocks = $1 WHERE id = $2",
-        [JSON.stringify(filteredBlocks), cleanRow.rows[0].id]
-      );
-    }
+        [k: string]: unknown;
+      }>
+    ).filter((b) => b.type !== 'image-gallery');
+    blocks.push({
+      id: 'blk_gm_gallery',
+      type: 'image-gallery',
+      title: 'Brand Applications & Mockups',
+      gallery: gmGallery,
+    });
+    await pool.query(
+      'UPDATE projects SET gallery = $1, content_blocks = $2 WHERE id = $3',
+      [JSON.stringify(gmGallery), JSON.stringify(blocks), gmRow.rows[0].id]
+    );
   }
 
   // Seed Logofolio if empty
