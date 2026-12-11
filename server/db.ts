@@ -10,7 +10,14 @@ const DATABASE_URL =
   process.env.POSTGRES_URL ||
   process.env.POSTGRES_PRISMA_URL ||
   process.env.DATABASE_URL_UNPOOLED ||
-  process.env.NEON_DATABASE_URL;
+  process.env.NEON_DATABASE_URL ||
+  process.env.NEON_POSTGRES_URL ||
+  Object.entries(process.env).find(
+    ([k, v]) =>
+      Boolean(v) &&
+      (k.endsWith('_DATABASE_URL') || k.endsWith('_POSTGRES_URL')) &&
+      String(v).startsWith('postgres')
+  )?.[1];
 if (!DATABASE_URL) {
   console.warn(
     '[Neon DB] DATABASE_URL / POSTGRES_URL is not set. Add it to Vercel Environment Variables (Production & Preview) or .env.'

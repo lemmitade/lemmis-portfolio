@@ -212,7 +212,10 @@ async function getAllSettings(): Promise<Record<string, unknown>> {
 
 // ---------------- PUBLIC ROUTES ----------------
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, dbConfigured: Boolean(process.env.DATABASE_URL) });
+  const dbKeys = Object.keys(process.env).filter(
+    (k) => k.includes('DATABASE') || k.includes('POSTGRES') || k.includes('NEON')
+  );
+  res.json({ ok: true, dbConfigured: dbKeys.length > 0, dbKeys });
 });
 
 app.get('/api/public/portfolio', async (_req, res) => {
