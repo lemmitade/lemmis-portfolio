@@ -512,15 +512,6 @@ export const PROJECTS: ProjectCaseStudy[] = [
         isMockup: true,
       },
       {
-        src: '/images/projects/giftycof/mockups/mockup_02.jpg',
-        alt: 'Giftycof 250g coffee pouches mockup 2',
-        slotTitle: 'Brand Mockup 02',
-        slotHint: 'Giftycof 250g pouches',
-        intakeFolder: 'branding/gifty/',
-        aspect: '4x3',
-        isMockup: true,
-      },
-      {
         src: '/images/projects/giftycof/mockups/mockup_03.jpg',
         alt: 'Giftycof packaging mockup 3',
         slotTitle: 'Brand Mockup 03',

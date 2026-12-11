@@ -588,6 +588,7 @@ export async function initDatabase() {
     const oldSet = new Set([
       '/images/projects/giftycof/hero.png',
       '/images/projects/giftycof/identity.png',
+      '/images/projects/giftycof/mockups/mockup_02.jpg',
     ]);
     const extraGifty = [
       {
