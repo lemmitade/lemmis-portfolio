@@ -703,8 +703,8 @@ export async function initDatabase() {
     );
   }
 
-  // Keep logofolio, radbest, coldstone-et, and lewis galleries empty
-  for (const emptySlug of ['logofolio', 'radbest', 'coldstone-et', 'lewis']) {
+  // Keep logofolio, radbest, coldstone-et, lewis, and long-tea galleries empty
+  for (const emptySlug of ['logofolio', 'radbest', 'coldstone-et', 'lewis', 'long-tea']) {
     const emptyRow = await pool.query(
       'SELECT id, content_blocks FROM projects WHERE slug = $1',
       [emptySlug]
