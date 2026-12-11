@@ -702,19 +702,22 @@ export async function initDatabase() {
     );
   }
 
-  // Keep logofolio gallery empty, and populate gm-furniture with the 4 uploaded mockups
-  const logofolioRow = await pool.query(
-    "SELECT id, content_blocks FROM projects WHERE slug = 'logofolio'"
-  );
-  if (logofolioRow.rows[0]) {
-    const blocks = JSON.parse((logofolioRow.rows[0].content_blocks as string) || '[]') as Array<{
-      type?: string;
-    }>;
-    const filteredBlocks = blocks.filter((b) => b.type !== 'image-gallery');
-    await pool.query(
-      "UPDATE projects SET gallery = '[]', content_blocks = $1 WHERE id = $2",
-      [JSON.stringify(filteredBlocks), logofolioRow.rows[0].id]
+  // Keep logofolio and radbest galleries empty
+  for (const emptySlug of ['logofolio', 'radbest']) {
+    const emptyRow = await pool.query(
+      'SELECT id, content_blocks FROM projects WHERE slug = $1',
+      [emptySlug]
     );
+    if (emptyRow.rows[0]) {
+      const blocks = JSON.parse((emptyRow.rows[0].content_blocks as string) || '[]') as Array<{
+        type?: string;
+      }>;
+      const filteredBlocks = blocks.filter((b) => b.type !== 'image-gallery');
+      await pool.query(
+        "UPDATE projects SET gallery = '[]', content_blocks = $1 WHERE id = $2",
+        [JSON.stringify(filteredBlocks), emptyRow.rows[0].id]
+      );
+    }
   }
 
   const gmRow = await pool.query(

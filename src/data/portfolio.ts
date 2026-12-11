@@ -1311,28 +1311,8 @@ export const PROJECTS: ProjectCaseStudy[] = [
         isMockup: true,
       },
     },
-    applications: [
-      {
-        src: '/images/projects/radbest/hero.png',
-        alt: 'Radbest smartphone mockup',
-        slotTitle: 'Social Media Campaign',
-        slotHint: 'Feel the Quality & seasonal posts',
-        intakeFolder: 'social media/radbest/',
-        aspect: '4x3',
-        isMockup: true,
-      },
-    ],
-    closingGallery: [
-      {
-        src: '/images/projects/radbest/hero.png',
-        alt: 'Radbest campaign overview',
-        slotTitle: 'Campaign Showcase',
-        slotHint: '16:9 presentation',
-        intakeFolder: 'social media/radbest/',
-        aspect: '16x9',
-        isMockup: true,
-      },
-    ],
+    applications: [],
+    closingGallery: [],
     missingAssets: [],
   },
   {
