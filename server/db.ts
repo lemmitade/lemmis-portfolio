@@ -579,6 +579,34 @@ export async function initDatabase() {
     }
   }
 
+  // Ensure giftycof uses only the new mockups (remove old hero.png / identity.png from gallery & blocks)
+  const giftyRow = await pool.query(
+    "SELECT id, gallery, content_blocks FROM projects WHERE slug = 'giftycof'"
+  );
+  if (giftyRow.rows[0]) {
+    const oldSet = new Set([
+      '/images/projects/giftycof/hero.png',
+      '/images/projects/giftycof/identity.png',
+    ]);
+    const gGal = (
+      JSON.parse((giftyRow.rows[0].gallery as string) || '[]') as Array<{ url: string }>
+    ).filter((g) => !oldSet.has(g.url));
+    const gBlocks = (
+      JSON.parse((giftyRow.rows[0].content_blocks as string) || '[]') as Array<{
+        gallery?: Array<{ url: string }>;
+        [k: string]: unknown;
+      }>
+    ).map((b) =>
+      Array.isArray(b.gallery)
+        ? { ...b, gallery: b.gallery.filter((g) => !oldSet.has(g.url)) }
+        : b
+    );
+    await pool.query(
+      'UPDATE projects SET gallery = $1, content_blocks = $2 WHERE id = $3',
+      [JSON.stringify(gGal), JSON.stringify(gBlocks), giftyRow.rows[0].id]
+    );
+  }
+
   // Ensure logofolio case study does not duplicate gallery mockups
   const logofolioRow = await pool.query(
     "SELECT id, content_blocks FROM projects WHERE slug = 'logofolio'"
