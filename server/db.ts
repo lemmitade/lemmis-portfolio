@@ -635,19 +635,22 @@ export async function initDatabase() {
     );
   }
 
-  // Ensure logofolio case study does not duplicate gallery mockups
-  const logofolioRow = await pool.query(
-    "SELECT id, content_blocks FROM projects WHERE slug = 'logofolio'"
-  );
-  if (logofolioRow.rows[0]) {
-    const blocks = JSON.parse((logofolioRow.rows[0].content_blocks as string) || '[]') as Array<{
-      type?: string;
-    }>;
-    const filteredBlocks = blocks.filter((b) => b.type !== 'image-gallery');
-    await pool.query(
-      "UPDATE projects SET gallery = '[]', content_blocks = $1 WHERE id = $2",
-      [JSON.stringify(filteredBlocks), logofolioRow.rows[0].id]
+  // Ensure gm-furniture and logofolio case studies do not show redundant gallery mockups
+  for (const slugToClean of ['logofolio', 'gm-furniture']) {
+    const cleanRow = await pool.query(
+      'SELECT id, content_blocks FROM projects WHERE slug = $1',
+      [slugToClean]
     );
+    if (cleanRow.rows[0]) {
+      const blocks = JSON.parse((cleanRow.rows[0].content_blocks as string) || '[]') as Array<{
+        type?: string;
+      }>;
+      const filteredBlocks = blocks.filter((b) => b.type !== 'image-gallery');
+      await pool.query(
+        "UPDATE projects SET gallery = '[]', content_blocks = $1 WHERE id = $2",
+        [JSON.stringify(filteredBlocks), cleanRow.rows[0].id]
+      );
+    }
   }
 
   // Seed Logofolio if empty
