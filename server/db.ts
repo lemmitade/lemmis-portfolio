@@ -459,7 +459,7 @@ export async function initDatabase() {
     const coverOverrides: Record<string, string> = {
       'bekur-general-trading': '/images/projects/bekur-general-trading/mockups/mockup_01.jpg',
       'enku-coffee': '/images/projects/enku-coffee/mockups/mockup_01.jpg',
-      giftycof: '/images/projects/giftycof/mockups/mockup_02.jpg',
+      giftycof: '/images/projects/giftycof/cover.png',
     };
 
     for (let idx = 0; idx < PROJECTS.length; idx++) {
@@ -602,7 +602,7 @@ export async function initDatabase() {
         : b
     );
     await pool.query(
-      'UPDATE projects SET gallery = $1, content_blocks = $2 WHERE id = $3',
+      "UPDATE projects SET cover_image = '/images/projects/giftycof/cover.png', gallery = $1, content_blocks = $2 WHERE id = $3",
       [JSON.stringify(gGal), JSON.stringify(gBlocks), giftyRow.rows[0].id]
     );
   }
