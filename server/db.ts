@@ -644,6 +644,36 @@ export async function initDatabase() {
     );
   }
 
+  // Ensure bekur-general-trading uses only the new mockups (remove old hero.png / stationery.png / spreads.png)
+  const bekurRow = await pool.query(
+    "SELECT id, gallery, content_blocks FROM projects WHERE slug = 'bekur-general-trading'"
+  );
+  if (bekurRow.rows[0]) {
+    const oldBekur = new Set([
+      '/images/projects/bekur-general-trading/hero.png',
+      '/images/projects/bekur-general-trading/stationery.png',
+      '/images/projects/bekur-general-trading/spreads.png',
+    ]);
+    const bGal = (
+      JSON.parse((bekurRow.rows[0].gallery as string) || '[]') as Array<{ url: string }>
+    ).filter((g) => !oldBekur.has(g.url));
+    const bBlocks = (
+      JSON.parse((bekurRow.rows[0].content_blocks as string) || '[]') as Array<{
+        type?: string;
+        gallery?: Array<{ url: string }>;
+        [k: string]: unknown;
+      }>
+    ).map((b) =>
+      b.type === 'image-gallery' && Array.isArray(b.gallery)
+        ? { ...b, gallery: bGal }
+        : b
+    );
+    await pool.query(
+      'UPDATE projects SET gallery = $1, content_blocks = $2 WHERE id = $3',
+      [JSON.stringify(bGal), JSON.stringify(bBlocks), bekurRow.rows[0].id]
+    );
+  }
+
   // Ensure enku-coffee uses only the new mockups (remove old hero.png / social.png from gallery & blocks)
   const enkuRow = await pool.query(
     "SELECT id, gallery, content_blocks FROM projects WHERE slug = 'enku-coffee'"
