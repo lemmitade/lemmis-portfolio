@@ -607,6 +607,34 @@ export async function initDatabase() {
     );
   }
 
+  // Ensure enku-coffee uses only the new mockups (remove old hero.png / social.png from gallery & blocks)
+  const enkuRow = await pool.query(
+    "SELECT id, gallery, content_blocks FROM projects WHERE slug = 'enku-coffee'"
+  );
+  if (enkuRow.rows[0]) {
+    const oldEnku = new Set([
+      '/images/projects/enku-coffee/hero.png',
+      '/images/projects/enku-coffee/social.png',
+    ]);
+    const eGal = (
+      JSON.parse((enkuRow.rows[0].gallery as string) || '[]') as Array<{ url: string }>
+    ).filter((g) => !oldEnku.has(g.url));
+    const eBlocks = (
+      JSON.parse((enkuRow.rows[0].content_blocks as string) || '[]') as Array<{
+        gallery?: Array<{ url: string }>;
+        [k: string]: unknown;
+      }>
+    ).map((b) =>
+      Array.isArray(b.gallery)
+        ? { ...b, gallery: b.gallery.filter((g) => !oldEnku.has(g.url)) }
+        : b
+    );
+    await pool.query(
+      'UPDATE projects SET gallery = $1, content_blocks = $2 WHERE id = $3',
+      [JSON.stringify(eGal), JSON.stringify(eBlocks), enkuRow.rows[0].id]
+    );
+  }
+
   // Ensure logofolio case study does not duplicate gallery mockups
   const logofolioRow = await pool.query(
     "SELECT id, content_blocks FROM projects WHERE slug = 'logofolio'"
