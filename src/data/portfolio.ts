@@ -839,7 +839,7 @@ export const PROJECTS: ProjectCaseStudy[] = [
         isMockup: true,
       },
       secondaryLogo: {
-        src: '/images/projects/long-tea/social.png',
+        src: '/images/projects/long-tea/social-grid.jpg',
         alt: 'Long Tea social media campaign mockup',
         slotTitle: 'Social Media Campaign',
         slotHint: 'Smartphone & feed presentation',
@@ -861,7 +861,7 @@ export const PROJECTS: ProjectCaseStudy[] = [
         },
       ],
       graphicElements: {
-        src: '/images/projects/long-tea/social.png',
+        src: '/images/projects/long-tea/social-grid.jpg',
         alt: 'Long Tea social media campaign',
         slotTitle: 'Social Campaign Grid',
         slotHint: '17 social assets',
@@ -881,7 +881,7 @@ export const PROJECTS: ProjectCaseStudy[] = [
         isMockup: true,
       },
       {
-        src: '/images/projects/long-tea/social.png',
+        src: '/images/projects/long-tea/social-grid.jpg',
         alt: 'Long Tea social media mockup',
         slotTitle: 'Monthly Social Series',
         slotHint: 'Jan–Feb & Adwa campaign graphics',
@@ -892,7 +892,7 @@ export const PROJECTS: ProjectCaseStudy[] = [
     ],
     closingGallery: [
       {
-        src: '/images/projects/long-tea/social.png',
+        src: '/images/projects/long-tea/social-grid.jpg',
         alt: 'Long Tea campaign overview',
         slotTitle: 'Campaign Showcase',
         slotHint: '16:9 presentation',
@@ -939,7 +939,7 @@ export const PROJECTS: ProjectCaseStudy[] = [
         isMockup: true,
       },
       secondaryLogo: {
-        src: '/images/projects/pizzahut-et/social.png',
+        src: '/images/projects/pizzahut-et/social-grid.jpg',
         alt: 'Pizza Hut Ethiopia social media campaign',
         slotTitle: 'Seasonal & Product Social Series',
         slotHint: '7 social campaign designs',
@@ -961,7 +961,7 @@ export const PROJECTS: ProjectCaseStudy[] = [
         },
       ],
       graphicElements: {
-        src: '/images/projects/pizzahut-et/social.png',
+        src: '/images/projects/pizzahut-et/social-grid.jpg',
         alt: 'Pizza Hut Ethiopia social media grid',
         slotTitle: 'Social Media Feed',
         slotHint: 'Digital campaign suite',
@@ -981,7 +981,7 @@ export const PROJECTS: ProjectCaseStudy[] = [
         isMockup: true,
       },
       {
-        src: '/images/projects/pizzahut-et/social.png',
+        src: '/images/projects/pizzahut-et/social-grid.jpg',
         alt: 'Pizza Hut Ethiopia social media mockup',
         slotTitle: 'Social Media Campaign',
         slotHint: 'Half & Half, Adwa & Holiday posts',
@@ -1039,7 +1039,7 @@ export const PROJECTS: ProjectCaseStudy[] = [
         isMockup: true,
       },
       secondaryLogo: {
-        src: '/images/projects/coldstone-et/social.png',
+        src: '/images/projects/coldstone-et/social-grid.jpg',
         alt: 'Cold Stone Creamery social media campaign',
         slotTitle: 'Social Media Campaign',
         slotHint: 'Smartphone & feed grid',
@@ -1060,7 +1060,7 @@ export const PROJECTS: ProjectCaseStudy[] = [
         },
       ],
       graphicElements: {
-        src: '/images/projects/coldstone-et/social.png',
+        src: '/images/projects/coldstone-et/social-grid.jpg',
         alt: 'Cold Stone Creamery social media posts',
         slotTitle: 'Social Media Series',
         slotHint: '4 campaign graphics',
@@ -1080,7 +1080,7 @@ export const PROJECTS: ProjectCaseStudy[] = [
         isMockup: true,
       },
       {
-        src: '/images/projects/coldstone-et/social.png',
+        src: '/images/projects/coldstone-et/social-grid.jpg',
         alt: 'Cold Stone Creamery social media',
         slotTitle: 'Social Media Series',
         slotHint: 'Campaign posts',
@@ -1115,7 +1115,7 @@ export const PROJECTS: ProjectCaseStudy[] = [
     shortDescriptor:
       'Refined hospitality social media and seasonal greeting campaigns for Golden Tulip Addis Ababa.',
     coverMedia: {
-      src: '/images/projects/golden-tulip/hero.png',
+      src: '/images/projects/golden-tulip/social-grid.jpg',
       alt: 'Golden Tulip Addis Ababa smartphone social media campaign mockup',
       slotTitle: 'Hospitality Social Campaign',
       slotHint: 'Generated from social media/goldentulip/',
@@ -1129,7 +1129,7 @@ export const PROJECTS: ProjectCaseStudy[] = [
       'Balance warm gold accents, dark slate photography frames, and clean typographic hierarchy across feed posts and stories.',
     identitySystem: {
       primaryLogo: {
-        src: '/images/projects/golden-tulip/hero.png',
+        src: '/images/projects/golden-tulip/social-grid.jpg',
         alt: 'Golden Tulip social campaign',
         slotTitle: 'Smartphone & Feed Presentation',
         slotHint: '8 campaign assets',
@@ -1138,7 +1138,7 @@ export const PROJECTS: ProjectCaseStudy[] = [
         isMockup: true,
       },
       secondaryLogo: {
-        src: '/images/projects/golden-tulip/hero.png',
+        src: '/images/projects/golden-tulip/social-grid.jpg',
         alt: 'Golden Tulip campaign board',
         slotTitle: 'Seasonal & Monthly Posts',
         slotHint: 'New Year, Gena, Feb & March series',
@@ -1159,7 +1159,7 @@ export const PROJECTS: ProjectCaseStudy[] = [
         },
       ],
       graphicElements: {
-        src: '/images/projects/golden-tulip/hero.png',
+        src: '/images/projects/golden-tulip/social-grid.jpg',
         alt: 'Golden Tulip visual system',
         slotTitle: 'Campaign Visual System',
         slotHint: 'Feed & story templates',
@@ -1170,7 +1170,7 @@ export const PROJECTS: ProjectCaseStudy[] = [
     },
     applications: [
       {
-        src: '/images/projects/golden-tulip/hero.png',
+        src: '/images/projects/golden-tulip/social-grid.jpg',
         alt: 'Golden Tulip smartphone campaign',
         slotTitle: 'Social Media Campaign',
         slotHint: 'Instagram feed & story assets',
@@ -1181,7 +1181,7 @@ export const PROJECTS: ProjectCaseStudy[] = [
     ],
     closingGallery: [
       {
-        src: '/images/projects/golden-tulip/hero.png',
+        src: '/images/projects/golden-tulip/social-grid.jpg',
         alt: 'Golden Tulip campaign overview',
         slotTitle: 'Campaign Showcase',
         slotHint: '16:9 presentation',
@@ -1295,7 +1295,7 @@ export const PROJECTS: ProjectCaseStudy[] = [
     shortDescriptor:
       'Cohesive October social media content series for Lewis, balancing clean product staging with editorial framing.',
     coverMedia: {
-      src: '/images/projects/lewis/hero.png',
+      src: '/images/projects/lewis/social-grid.jpg',
       alt: 'Lewis October social media campaign smartphone mockup',
       slotTitle: 'October Social Series',
       slotHint: 'Generated from social media/lewis/',
@@ -1309,7 +1309,7 @@ export const PROJECTS: ProjectCaseStudy[] = [
       'Clean slate-toned compositions with balanced negative space and consistent campaign framing.',
     identitySystem: {
       primaryLogo: {
-        src: '/images/projects/lewis/hero.png',
+        src: '/images/projects/lewis/social-grid.jpg',
         alt: 'Lewis social campaign',
         slotTitle: 'Smartphone & Grid Preview',
         slotHint: '4 October content assets',
@@ -1318,7 +1318,7 @@ export const PROJECTS: ProjectCaseStudy[] = [
         isMockup: true,
       },
       secondaryLogo: {
-        src: '/images/projects/lewis/hero.png',
+        src: '/images/projects/lewis/social-grid.jpg',
         alt: 'Lewis 4-post series',
         slotTitle: 'Content Series',
         slotHint: 'lewis oct content rev (1–4)',
@@ -1339,7 +1339,7 @@ export const PROJECTS: ProjectCaseStudy[] = [
         },
       ],
       graphicElements: {
-        src: '/images/projects/lewis/hero.png',
+        src: '/images/projects/lewis/social-grid.jpg',
         alt: 'Lewis campaign overview',
         slotTitle: 'Campaign Series',
         slotHint: '4 social posts',
@@ -1350,7 +1350,7 @@ export const PROJECTS: ProjectCaseStudy[] = [
     },
     applications: [
       {
-        src: '/images/projects/lewis/hero.png',
+        src: '/images/projects/lewis/social-grid.jpg',
         alt: 'Lewis social media mockup',
         slotTitle: 'October Content Series',
         slotHint: '4 campaign graphics',
@@ -1361,7 +1361,7 @@ export const PROJECTS: ProjectCaseStudy[] = [
     ],
     closingGallery: [
       {
-        src: '/images/projects/lewis/hero.png',
+        src: '/images/projects/lewis/social-grid.jpg',
         alt: 'Lewis campaign overview',
         slotTitle: 'Campaign Showcase',
         slotHint: '16:9 presentation',

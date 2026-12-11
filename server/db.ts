@@ -461,6 +461,8 @@ export async function initDatabase() {
       'enku-coffee': '/images/projects/enku-coffee/mockups/mockup_01.jpg',
       giftycof: '/images/projects/giftycof/cover.png',
       'gm-furniture': '/images/projects/gm-furniture/mockups/mockup_01.jpg',
+      'golden-tulip': '/images/projects/golden-tulip/social-grid.jpg',
+      lewis: '/images/projects/lewis/social-grid.jpg',
     };
 
     for (let idx = 0; idx < PROJECTS.length; idx++) {
@@ -735,6 +737,72 @@ export async function initDatabase() {
       "UPDATE projects SET cover_image = '/images/projects/gm-furniture/mockups/mockup_01.jpg', gallery = $1, content_blocks = $2 WHERE id = $3",
       [JSON.stringify(gmGallery), JSON.stringify(blocks), gmRow.rows[0].id]
     );
+  }
+
+  // Sync updated social-grid.jpg mockups for Long Tea, Pizza Hut ET, Cold Stone ET, Golden Tulip, and Lewis
+  const socialUpdates: Array<{ slug: string; oldUrl: string; newUrl: string; setCover: boolean }> = [
+    {
+      slug: 'long-tea',
+      oldUrl: '/images/projects/long-tea/social.png',
+      newUrl: '/images/projects/long-tea/social-grid.jpg',
+      setCover: false,
+    },
+    {
+      slug: 'pizzahut-et',
+      oldUrl: '/images/projects/pizzahut-et/social.png',
+      newUrl: '/images/projects/pizzahut-et/social-grid.jpg',
+      setCover: false,
+    },
+    {
+      slug: 'coldstone-et',
+      oldUrl: '/images/projects/coldstone-et/social.png',
+      newUrl: '/images/projects/coldstone-et/social-grid.jpg',
+      setCover: false,
+    },
+    {
+      slug: 'golden-tulip',
+      oldUrl: '/images/projects/golden-tulip/hero.png',
+      newUrl: '/images/projects/golden-tulip/social-grid.jpg',
+      setCover: true,
+    },
+    {
+      slug: 'lewis',
+      oldUrl: '/images/projects/lewis/hero.png',
+      newUrl: '/images/projects/lewis/social-grid.jpg',
+      setCover: true,
+    },
+  ];
+  for (const su of socialUpdates) {
+    const sRow = await pool.query(
+      'SELECT id, cover_image, gallery, content_blocks FROM projects WHERE slug = $1',
+      [su.slug]
+    );
+    if (sRow.rows[0]) {
+      const r = sRow.rows[0];
+      const nextCover = su.setCover ? su.newUrl : r.cover_image;
+      const nextGal = (
+        JSON.parse((r.gallery as string) || '[]') as Array<{ url: string; [k: string]: unknown }>
+      ).map((g) => (g.url === su.oldUrl ? { ...g, url: su.newUrl } : g));
+      const nextBlocks = (
+        JSON.parse((r.content_blocks as string) || '[]') as Array<{
+          gallery?: Array<{ url: string; [k: string]: unknown }>;
+          [k: string]: unknown;
+        }>
+      ).map((b) =>
+        Array.isArray(b.gallery)
+          ? {
+              ...b,
+              gallery: b.gallery.map((g) =>
+                g.url === su.oldUrl ? { ...g, url: su.newUrl } : g
+              ),
+            }
+          : b
+      );
+      await pool.query(
+        'UPDATE projects SET cover_image = $1, gallery = $2, content_blocks = $3 WHERE id = $4',
+        [nextCover, JSON.stringify(nextGal), JSON.stringify(nextBlocks), r.id]
+      );
+    }
   }
 
   // Seed Logofolio if empty
