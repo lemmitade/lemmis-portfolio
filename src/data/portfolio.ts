@@ -611,11 +611,11 @@ export const PROJECTS: ProjectCaseStudy[] = [
     shortDescriptor:
       'Comprehensive visual rollout for GM Furniture: "Live Simple." hardcover notebook, seasonal print, 25 social product launches, and studio furniture photography.',
     coverMedia: {
-      src: '/images/projects/gm-furniture/hero.png',
-      alt: 'GM Furniture Live Simple crimson notebook, Christmas postcard, and Job Fair leaflet mockup',
-      slotTitle: 'Print & Stationery Rollout',
-      slotHint: 'Notebook, Postcard & Job Fair Leaflet',
-      intakeFolder: 'editorial/gm furniture/',
+      src: '/images/projects/gm-furniture/mockups/mockup_01.jpg',
+      alt: 'GM Furniture Instagram carousel and social media campaign cover',
+      slotTitle: 'GM Furniture Campaign Cover',
+      slotHint: 'Instagram carousel & social media grid',
+      intakeFolder: 'social media/gm furniture/',
       aspect: '16x9',
       isMockup: true,
     },

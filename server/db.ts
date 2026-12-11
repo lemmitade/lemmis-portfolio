@@ -460,6 +460,7 @@ export async function initDatabase() {
       'bekur-general-trading': '/images/projects/bekur-general-trading/mockups/mockup_01.jpg',
       'enku-coffee': '/images/projects/enku-coffee/mockups/mockup_01.jpg',
       giftycof: '/images/projects/giftycof/cover.png',
+      'gm-furniture': '/images/projects/gm-furniture/mockups/mockup_01.jpg',
     };
 
     for (let idx = 0; idx < PROJECTS.length; idx++) {
@@ -730,7 +731,7 @@ export async function initDatabase() {
       gallery: gmGallery,
     });
     await pool.query(
-      'UPDATE projects SET gallery = $1, content_blocks = $2 WHERE id = $3',
+      "UPDATE projects SET cover_image = '/images/projects/gm-furniture/mockups/mockup_01.jpg', gallery = $1, content_blocks = $2 WHERE id = $3",
       [JSON.stringify(gmGallery), JSON.stringify(blocks), gmRow.rows[0].id]
     );
   }
