@@ -242,13 +242,15 @@ export function CaseStudyPage({
             <MediaFrame media={project.identitySystem.graphicElements} />
           </CaseStudySection>
 
-          <CaseStudySection
-            index="F"
-            label="Applications"
-            title="Brand Touchpoints &amp; Mockups"
-          >
-            <ImageGallery items={project.applications} />
-          </CaseStudySection>
+          {project.applications.length > 0 && (
+            <CaseStudySection
+              index="F"
+              label="Applications"
+              title="Brand Touchpoints &amp; Mockups"
+            >
+              <ImageGallery items={project.applications} />
+            </CaseStudySection>
+          )}
         </>
       )}
 
