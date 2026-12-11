@@ -588,17 +588,50 @@ export async function initDatabase() {
       '/images/projects/giftycof/hero.png',
       '/images/projects/giftycof/identity.png',
     ]);
-    const gGal = (
+    const extraGifty = [
+      {
+        url: '/images/projects/giftycof/mockups/mockup_07.jpg',
+        alt: 'Giftycof barista apron, cap, and 250g filter coffee pouch mockup',
+        slotTitle: 'Apron & Packaging Mockup',
+        aspect: '4x3',
+        isMockup: true,
+      },
+      {
+        url: '/images/projects/giftycof/mockups/mockup_08.jpg',
+        alt: 'Giftycof espresso machine drip tray with cups and 250g coffee bag',
+        slotTitle: 'Espresso Bar & Bag Mockup',
+        aspect: '4x3',
+        isMockup: true,
+      },
+      {
+        url: '/images/projects/giftycof/mockups/mockup_09.jpg',
+        alt: 'Giftycof branded burlap coffee sacks',
+        slotTitle: 'Burlap Coffee Sacks',
+        aspect: '4x3',
+        isMockup: true,
+      },
+      {
+        url: '/images/projects/giftycof/mockups/mockup_10.jpg',
+        alt: 'Giftycof stacked teal takeaway cups on espresso machine',
+        slotTitle: 'Teal Cups & Espresso Bar',
+        aspect: '4x3',
+        isMockup: true,
+      },
+    ];
+    const gGalFiltered = (
       JSON.parse((giftyRow.rows[0].gallery as string) || '[]') as Array<{ url: string }>
     ).filter((g) => !oldSet.has(g.url));
+    const existingUrls = new Set(gGalFiltered.map((g) => g.url));
+    const gGal = [...gGalFiltered, ...extraGifty.filter((x) => !existingUrls.has(x.url))];
     const gBlocks = (
       JSON.parse((giftyRow.rows[0].content_blocks as string) || '[]') as Array<{
+        type?: string;
         gallery?: Array<{ url: string }>;
         [k: string]: unknown;
       }>
     ).map((b) =>
-      Array.isArray(b.gallery)
-        ? { ...b, gallery: b.gallery.filter((g) => !oldSet.has(g.url)) }
+      b.type === 'image-gallery' && Array.isArray(b.gallery)
+        ? { ...b, gallery: gGal }
         : b
     );
     await pool.query(
