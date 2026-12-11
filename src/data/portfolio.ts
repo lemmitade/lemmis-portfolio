@@ -177,11 +177,11 @@ export const PROJECTS: ProjectCaseStudy[] = [
     shortDescriptor:
       'Complete brand identity system and 22-page corporate profile for Bekur General Trading PLC—spanning smart technologies, lighting systems, and sustainable development.',
     coverMedia: {
-      src: '/images/projects/bekur-general-trading/hero.png',
-      alt: 'Bekur General Trading Company Profile booklet cover and open spread mockup',
-      slotTitle: 'Company Profile Booklet Mockup',
-      slotHint: 'Generated from BEKUR CPv1.pdf',
-      intakeFolder: 'editorial/bekur genraltrading/',
+      src: '/images/projects/bekur-general-trading/cover.jpg',
+      alt: 'Bekur General Trading fleet branding mockup (trucks and SUV)',
+      slotTitle: 'Bekur Fleet Branding Cover',
+      slotHint: 'Fleet & vehicle branding',
+      intakeFolder: 'branding/bekur general trading/',
       aspect: '16x9',
       isMockup: true,
     },

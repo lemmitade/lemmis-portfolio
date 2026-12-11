@@ -457,7 +457,7 @@ export async function initDatabase() {
   const projRes = await pool.query('SELECT COUNT(*)::int AS c FROM projects');
   if (projRes.rows[0].c === 0) {
     const coverOverrides: Record<string, string> = {
-      'bekur-general-trading': '/images/projects/bekur-general-trading/mockups/mockup_01.jpg',
+      'bekur-general-trading': '/images/projects/bekur-general-trading/cover.jpg',
       'enku-coffee': '/images/projects/enku-coffee/mockups/mockup_01.jpg',
       giftycof: '/images/projects/giftycof/cover.png',
       'gm-furniture': '/images/projects/gm-furniture/mockups/mockup_01.jpg',
@@ -669,7 +669,7 @@ export async function initDatabase() {
         : b
     );
     await pool.query(
-      'UPDATE projects SET gallery = $1, content_blocks = $2 WHERE id = $3',
+      "UPDATE projects SET cover_image = '/images/projects/bekur-general-trading/cover.jpg', gallery = $1, content_blocks = $2 WHERE id = $3",
       [JSON.stringify(bGal), JSON.stringify(bBlocks), bekurRow.rows[0].id]
     );
   }
