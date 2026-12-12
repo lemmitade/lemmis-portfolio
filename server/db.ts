@@ -464,6 +464,8 @@ export async function initDatabase() {
       'golden-tulip': '/images/projects/golden-tulip/social-grid.jpg',
       lewis: '/images/projects/lewis/social-grid.jpg',
       radbest: '/images/projects/radbest/social-grid.jpg',
+      'coldstone-et': '/images/projects/coldstone-et/social-grid.jpg',
+      'long-tea': '/images/projects/long-tea/social-grid.jpg',
     };
 
     for (let idx = 0; idx < PROJECTS.length; idx++) {
@@ -714,11 +716,19 @@ export async function initDatabase() {
         type?: string;
       }>;
       const filteredBlocks = blocks.filter((b) => b.type !== 'image-gallery');
+      const coverMap: Record<string, string> = {
+        radbest: '/images/projects/radbest/social-grid.jpg',
+        'coldstone-et': '/images/projects/coldstone-et/social-grid.jpg',
+        'long-tea': '/images/projects/long-tea/social-grid.jpg',
+      };
+      const newCov = coverMap[emptySlug];
       await pool.query(
-        emptySlug === 'radbest'
-          ? "UPDATE projects SET cover_image = '/images/projects/radbest/social-grid.jpg', gallery = '[]', content_blocks = $1 WHERE id = $2"
+        newCov
+          ? 'UPDATE projects SET cover_image = $1, gallery = \'[]\', content_blocks = $2 WHERE id = $3'
           : "UPDATE projects SET gallery = '[]', content_blocks = $1 WHERE id = $2",
-        [JSON.stringify(filteredBlocks), emptyRow.rows[0].id]
+        newCov
+          ? [newCov, JSON.stringify(filteredBlocks), emptyRow.rows[0].id]
+          : [JSON.stringify(filteredBlocks), emptyRow.rows[0].id]
       );
     }
   }

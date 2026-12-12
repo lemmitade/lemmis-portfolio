@@ -869,7 +869,7 @@ export const PROJECTS: ProjectCaseStudy[] = [
     shortDescriptor:
       'Playful beverage identity rollout for Long Tea, spanning die-cut event stickers ("What’s the Tea", "Shakin’", "Love Chewy") and 17 social media graphics.',
     coverMedia: {
-      src: '/images/projects/long-tea/hero.png',
+      src: '/images/projects/long-tea/social-grid.jpg',
       alt: 'Long Tea die-cut event sticker collection mockup',
       slotTitle: 'Event Sticker Collection',
       slotHint: 'Generated from event branding/long tea/',
@@ -883,7 +883,7 @@ export const PROJECTS: ProjectCaseStudy[] = [
       'Combine tactile illustrated sticker badges with vibrant, appetite-driven social media layouts.',
     identitySystem: {
       primaryLogo: {
-        src: '/images/projects/long-tea/hero.png',
+        src: '/images/projects/long-tea/social-grid.jpg',
         alt: 'Long Tea event sticker collection',
         slotTitle: 'Die-Cut Event Stickers',
         slotHint: 'Sticker series from event branding/long tea/',
@@ -1011,7 +1011,7 @@ export const PROJECTS: ProjectCaseStudy[] = [
     shortDescriptor:
       'Outdoor event signage, standing displays, and social media campaign visuals for Cold Stone Creamery Ethiopia.',
     coverMedia: {
-      src: '/images/projects/coldstone-et/hero.png',
+      src: '/images/projects/coldstone-et/social-grid.jpg',
       alt: 'Cold Stone Creamery Ethiopia standing display and gate banner mockup',
       slotTitle: 'Event Signage & Displays',
       slotHint: 'Generated from event branding/coldstone/',
@@ -1025,7 +1025,7 @@ export const PROJECTS: ProjectCaseStudy[] = [
       'Pair rich berry-magenta brand grounds with high-contrast product photography and clean promotional messaging.',
     identitySystem: {
       primaryLogo: {
-        src: '/images/projects/coldstone-et/hero.png',
+        src: '/images/projects/coldstone-et/social-grid.jpg',
         alt: 'Cold Stone Creamery event displays',
         slotTitle: 'Event Signage Suite',
         slotHint: 'Standing totem, gate banner & floor graphic',
