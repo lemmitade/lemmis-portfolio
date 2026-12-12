@@ -940,7 +940,7 @@ export const PROJECTS: ProjectCaseStudy[] = [
     shortDescriptor:
       'Large-format event branding (5m × 2.7m Bethel Branch Grand Opening backdrop, Belayab gate banners, standing totems) and social campaigns for Pizza Hut Ethiopia.',
     coverMedia: {
-      src: '/images/projects/pizzahut-et/hero.png',
+      src: '/images/projects/pizzahut-et/social-grid.jpg',
       alt: 'Pizza Hut Ethiopia Bethel Branch Grand Opening backdrop and standing display mockup',
       slotTitle: 'Event Activation & Signage',
       slotHint: 'Generated from event branding/pizzahut/',
@@ -954,7 +954,7 @@ export const PROJECTS: ProjectCaseStudy[] = [
       'Pair bold Pizza Hut red architectural backdrops and directional gate signage with localized holiday and product-focus social campaigns (Half & Half, Adwa, Gena, New Year).',
     identitySystem: {
       primaryLogo: {
-        src: '/images/projects/pizzahut-et/hero.png',
+        src: '/images/projects/pizzahut-et/social-grid.jpg',
         alt: 'Pizza Hut Ethiopia event backdrop and signage',
         slotTitle: 'Grand Opening & Gate Signage',
         slotHint: '5×2.7m backdrop + standing & gate banners',

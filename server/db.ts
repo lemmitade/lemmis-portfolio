@@ -466,6 +466,7 @@ export async function initDatabase() {
       radbest: '/images/projects/radbest/social-grid.jpg',
       'coldstone-et': '/images/projects/coldstone-et/social-grid.jpg',
       'long-tea': '/images/projects/long-tea/social-grid.jpg',
+      'pizzahut-et': '/images/projects/pizzahut-et/social-grid.jpg',
     };
 
     for (let idx = 0; idx < PROJECTS.length; idx++) {
@@ -720,6 +721,7 @@ export async function initDatabase() {
         radbest: '/images/projects/radbest/social-grid.jpg',
         'coldstone-et': '/images/projects/coldstone-et/social-grid.jpg',
         'long-tea': '/images/projects/long-tea/social-grid.jpg',
+        'pizzahut-et': '/images/projects/pizzahut-et/social-grid.jpg',
       };
       const newCov = coverMap[emptySlug];
       await pool.query(
